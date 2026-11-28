@@ -16,3 +16,4 @@ dist/
 check_duplicates.py
 merge_duplicates.py
 delete_form_records.py
+cleanup_storage.py
