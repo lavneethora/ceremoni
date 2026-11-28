@@ -198,7 +198,11 @@ function renderStudents() {
                 sawUnseated = true;
                 studentList.appendChild(createHeader('Not yet seated'));
             }
-        } else if (s.college !== currentCollege) {
+        } else if (!roster && s.college && s.college !== currentCollege) {
+            // Only a college session groups by college. Everyone in a roster
+            // session comes from the one college that gave us the roster, and
+            // the Form no longer asks, so grouping there is a header with the
+            // whole list under it, or an empty one.
             currentCollege = s.college;
             studentList.appendChild(createHeader(currentCollege));
         }
@@ -395,8 +399,10 @@ playNextBtn.addEventListener('click', async () => {
     // Show now playing
     nowPlaying.style.display = 'block';
     nowPlayingName.textContent = data.typed_name;
-    nowPlayingMeta.textContent = (data.college || '') + ' — ' + (data.major || '')
-        + (data.honors_level ? ' — ' + HONORS_LABELS[data.honors_level] : '');
+    // Joined from whatever is present, the way the Reader does it, so a
+    // student with no college does not read as a leading separator.
+    const nowPlayingParts = [data.college, data.major, HONORS_LABELS[data.honors_level]];
+    nowPlayingMeta.textContent = nowPlayingParts.filter(Boolean).join(' — ');
 
     // Highlight active row
     document.querySelectorAll('.student-row').forEach(row => row.classList.remove('active'));
