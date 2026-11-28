@@ -10,3 +10,8 @@ dist/
 *.egg-info/
 .DS_Store
 *.csv
+
+# Local-only cleanup scripts. They take the production connection string
+# as a prompt, so they have no business on a deployed instance.
+check_duplicates.py
+merge_duplicates.py
