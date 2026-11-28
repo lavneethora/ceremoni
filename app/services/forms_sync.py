@@ -598,13 +598,21 @@ async def sync(
 
                     college = _get_row_value(row, col_index, "college").rstrip(";").strip()
 
+                    # None, not "", for anything the Form did not ask or the
+                    # student left blank. A shorter Form drops whole columns,
+                    # and "who has no email?" should be one query against NULL
+                    # rather than two against NULL and the empty string.
                     student = Student(
                         typed_name=name,
-                        email=_get_row_value(row, col_index, "email") or _get_row_value(row, col_index, "submitter_email"),
-                        r_number=_get_row_value(row, col_index, "r_number"),
-                        degree_level=_get_row_value(row, col_index, "degree_level"),
-                        college=college,
-                        major=_get_row_value(row, col_index, "major"),
+                        email=(
+                            _get_row_value(row, col_index, "email")
+                            or _get_row_value(row, col_index, "submitter_email")
+                            or None
+                        ),
+                        r_number=_get_row_value(row, col_index, "r_number") or None,
+                        degree_level=_get_row_value(row, col_index, "degree_level") or None,
+                        college=college or None,
+                        major=_get_row_value(row, col_index, "major") or None,
                         phonetic_hint=_get_row_value(row, col_index, "phonetic_hint") or None,
                         ms_form_response_id=stored_id,
                     )
