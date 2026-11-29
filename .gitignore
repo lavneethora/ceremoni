@@ -24,9 +24,3 @@ OriginalRecordings/
 ceremoni-backups/
 *.sql
 *.sql.partial
-
-# Local-only maintenance scripts. They take the production connection
-# string as a prompt and delete rows and files by hand, so they have no
-# business on a deployed instance. Ignoring the folder rather than each
-# file means a new one is covered the moment it is written.
-local_scripts/
