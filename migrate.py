@@ -98,17 +98,17 @@ def _backup(url: str) -> None:
     pg_dump = shutil.which("pg_dump")
     if not pg_dump:
         print("\npg_dump is not installed. brew install libpq, or brew install postgresql")
-        sys.exit(1)
+        return
 
     try:
         parsed = make_url(normalize(url))
     except Exception as e:
         print(f"\nCould not read that url: {type(e).__name__}: {_redact(str(e), url)}")
-        sys.exit(1)
+        return
 
     if parsed.get_backend_name() != "postgresql":
         print(f"\n{_host_only(url)} is not PostgreSQL. Nothing to dump.")
-        sys.exit(1)
+        return
 
     # Owner only. The default umask would leave the directory 0755 and the
     # file 0644, and this holds student names, R numbers, emails and
@@ -128,7 +128,7 @@ def _backup(url: str) -> None:
         os.close(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
     except FileExistsError:
         print(f"\n{out} already exists. Not overwriting it.")
-        sys.exit(1)
+        return
 
     env = dict(os.environ)
     env.update(
@@ -148,7 +148,7 @@ def _backup(url: str) -> None:
         extra_ca = ca_file()
     except RuntimeError as e:
         print(f"\n{e}")
-        sys.exit(1)
+        return
     if extra_ca:
         env["PGSSLROOTCERT"] = extra_ca
 
@@ -177,7 +177,7 @@ def _backup(url: str) -> None:
                 os.replace(out, partial)
                 print(f"\n  What it did write is at {partial}.")
                 print("  It is incomplete. Do not restore from it.")
-        sys.exit(result.returncode)
+        return
 
     size = os.path.getsize(out)
     print(f"\n  Wrote {size:,} bytes to {out}")
@@ -209,7 +209,7 @@ def _test_connection(url: str) -> None:
         # SQLAlchemy's ArgumentError from the parse, and those escaped as a
         # raw traceback.
         print(f"\nRefused before connecting:\n  {type(e).__name__}: {_redact(str(e), url)}")
-        sys.exit(1)
+        return
 
     if "ssl" in args:
         extra = ca_file()
@@ -241,10 +241,10 @@ def _test_connection(url: str) -> None:
         version = asyncio.run(go())
     except ssl.SSLCertVerificationError as e:
         print(f"\n  FAILED on the certificate: {_redact(str(e), url)}\n{CERT_HELP}")
-        sys.exit(1)
+        return
     except Exception as e:
         print(f"\n  FAILED: {type(e).__name__}: {_redact(str(e), url)}")
-        sys.exit(1)
+        return
 
     print(f"\n  Connected. Server says: {version[:60]}")
     print("  These are the settings the deployed app will use.")
@@ -277,44 +277,48 @@ def main() -> None:
         sys.exit(1)
     url = normalize(url)
 
-    print()
-    for key, (name, _, blurb) in ACTIONS.items():
-        print(f"  {key}. {name:10} {blurb}")
-    print("\nBlank to stop.")
-    choice = input("  choice: ").strip()
-    if choice not in ACTIONS:
-        print("Stopped. Nothing was run.")
-        return
-
-    name, args, _ = ACTIONS[choice]
-
-    if name == "connect":
-        _test_connection(url)
-        return
-
-    if name == "backup":
-        _backup(url)
-        return
-
-    if name in WRITES:
-        print(f"\n{name} against {_host_only(url)}.")
-        if name == "stamp":
-            print(f"This records the database as being at {BASELINE}, the")
-            print("baseline. It writes only the alembic_version table and makes")
-            print("no schema change. Follow it with option 4 to apply every")
-            print("migration since.")
-        else:
-            print("This changes the schema. There is no backup on the Supabase")
-            print("free plan, so take a pg_dump first if you want one.")
-        print(f"\nType {name} to go ahead, anything else to stop.")
-        if input("> ").strip().lower() != name:
-            print("Stopped. Nothing was run.")
+    # One paste covers the whole session. Asking again per action meant
+    # taking a backup and then applying a migration were two runs and two
+    # pastes, and only the second one being wrong is a confusing way to
+    # find out that it was.
+    while True:
+        print()
+        for key, (name, _, blurb) in ACTIONS.items():
+            print(f"  {key}. {name:10} {blurb}")
+        print("\nBlank to stop.")
+        choice = input("  choice: ").strip()
+        if choice not in ACTIONS:
+            print("Stopped.")
             return
 
-    env = dict(os.environ, DATABASE_URL=url)
-    print()
-    result = subprocess.run([ALEMBIC, *args], cwd=HERE, env=env)
-    sys.exit(result.returncode)
+        name, args, _ = ACTIONS[choice]
+
+        if name == "connect":
+            _test_connection(url)
+            continue
+
+        if name == "backup":
+            _backup(url)
+            continue
+
+        if name in WRITES:
+            print(f"\n{name} against {_host_only(url)}.")
+            if name == "stamp":
+                print(f"This records the database as being at {BASELINE}, the")
+                print("baseline. It writes only the alembic_version table and makes")
+                print("no schema change. Follow it with option 4 to apply every")
+                print("migration since.")
+            else:
+                print("This changes the schema. There is no backup on the Supabase")
+                print("free plan, so take one with option 7 first if you want one.")
+            print(f"\nType {name} to go ahead, anything else to stop.")
+            if input("> ").strip().lower() != name:
+                print("Stopped. Nothing was run.")
+                continue
+
+        env = dict(os.environ, DATABASE_URL=url)
+        print()
+        subprocess.run([ALEMBIC, *args], cwd=HERE, env=env)
 
 
 if __name__ == "__main__":
