@@ -19,13 +19,11 @@ from app.models import (
     GraduationEvent,
     SessionCollege,
     SessionEntry,
-    SessionState,
 )
 
 
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "ceremony.yaml")
 
-VALID_ORDERS = (None, "seating")
 VALID_ENROLL = (None, "form")
 VALID_REQUIRES = ("major", "honors")
 
@@ -33,10 +31,10 @@ _session_options: dict[str, dict] = {}
 
 
 def get_session_options(session_id: str) -> dict:
-    """Per-session YAML options ("roster", "order", "form"), rebuilt on every load."""
+    """Per-session YAML options ("roster", "form", "enroll", "requires"), rebuilt on every load."""
     return _session_options.get(
         session_id,
-        {"roster": False, "order": None, "form": None, "enroll": None, "requires": []},
+        {"roster": False, "form": None, "enroll": None, "requires": []},
     )
 
 
@@ -107,8 +105,15 @@ def _validate(config: dict) -> str | None:
             if label in seen_labels:
                 return f"Duplicate session label '{label}' in '{name}'"
             seen_labels.add(label)
-            if session_data.get("order") not in VALID_ORDERS:
-                return f"Session '{label}' has an invalid order (allowed: seating)"
+            if session_data.get("order") is not None:
+                # Refused rather than ignored. order: seating used to mean
+                # "announce only students who have taken a seat, in seat
+                # order", and accepting it now would read as still doing
+                # something.
+                return (
+                    f"Session '{label}' sets an order. That option is gone:"
+                    " card scanning decides the order students are announced."
+                )
 
             requires = session_data.get("requires") or []
             if not isinstance(requires, list):
@@ -230,7 +235,6 @@ async def load_ceremony_config():
 
                 options[ceremony_session.id] = {
                     "roster": bool(session_data.get("roster", False)),
-                    "order": session_data.get("order"),
                     "form": _form_options(session_data),
                     "enroll": session_data.get("enroll"),
                     "requires": list(session_data.get("requires") or []),
@@ -247,7 +251,6 @@ async def load_ceremony_config():
                 print(f"Config: keeping session '{stale_session.label}' (not in YAML, but it has entries)")
                 continue
             await session.execute(delete(SessionCollege).where(SessionCollege.session_id == stale_session.id))
-            await session.execute(delete(SessionState).where(SessionState.session_id == stale_session.id))
             await session.execute(delete(CeremonySession).where(CeremonySession.id == stale_session.id))
             removed += 1
 

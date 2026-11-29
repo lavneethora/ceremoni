@@ -41,7 +41,6 @@ events:
 
   # Session options:
   #   roster: true    students come from an imported roster, not from colleges
-  #   order: seating  announce only seated students, in seat order
   #   form:           which Microsoft Form this session syncs from. Omit it and
   #                   the session uses the Form named in the environment.
   #                   key scopes response ids, because Forms numbers responses

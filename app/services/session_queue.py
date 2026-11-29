@@ -6,12 +6,16 @@ membership is the session's colleges, order is sort_order then college, major
 and last name, and played is the global Student.played flag.
 
 Sessions with `roster: true` take their students from session_entries, and
-sessions with `order: seating` announce only seated students in seat order.
-For both, the played flag lives on the entry, so it is scoped to the session.
+their played flag lives on the entry, so it is scoped to the session rather
+than global.
+
+There was a third shape, `order: seating`, which announced only students
+who had taken a seat and read them in seat order. No ceremony used it and
+it is gone; the stage machine scans cards instead, which announces whoever
+is in front of it regardless of the order this returns.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
 
 from sqlalchemy import and_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,11 +28,16 @@ from app.services.config_loader import get_session_options
 @dataclass
 class SessionMode:
     roster: bool
-    seating: bool
 
     @property
     def uses_entries(self) -> bool:
-        return self.roster or self.seating
+        """Whether who walks comes from roster entries rather than colleges.
+
+        Kept as a name of its own even though it now only mirrors roster,
+        because the three places that ask are asking about entries, not
+        about where the roster came from.
+        """
+        return self.roster
 
 
 @dataclass
@@ -53,9 +62,8 @@ class SessionRows:
 
 def get_session_mode(session_id: str | None) -> SessionMode:
     if not session_id:
-        return SessionMode(roster=False, seating=False)
-    options = get_session_options(session_id)
-    return SessionMode(roster=options["roster"], seating=options["order"] == "seating")
+        return SessionMode(roster=False)
+    return SessionMode(roster=get_session_options(session_id)["roster"])
 
 
 async def _college_order(db: AsyncSession, session_id: str) -> dict[str, int]:
@@ -72,13 +80,6 @@ def _default_key(row: QueueRow, college_order: dict[str, int] | None) -> tuple:
     last_name = student.typed_name.split()[-1] if student.typed_name else ""
     c_order = college_order.get(student.college, 999) if college_order is not None else 0
     return (student.sort_order or 99999, c_order, row.major or "", last_name)
-
-
-def _seating_key(row: QueueRow, college_order: dict[str, int] | None) -> tuple:
-    if row.seat_position is not None:
-        checked_in = row.entry.checked_in_at if row.entry and row.entry.checked_in_at else datetime.min
-        return (0, row.seat_position, checked_in, row.student.id)
-    return (1,) + _default_key(row, college_order)
 
 
 async def load_session_rows(db: AsyncSession, session_id: str | None) -> SessionRows:
@@ -105,7 +106,7 @@ async def load_session_rows(db: AsyncSession, session_id: str | None) -> Session
         if mode.uses_entries:
             played = bool(entry and entry.played)
             seat_position = entry.seat_position if entry else None
-            in_queue = not played and (not mode.seating or seat_position is not None)
+            in_queue = not played
         else:
             played = student.played
             seat_position = None
@@ -122,8 +123,7 @@ async def load_session_rows(db: AsyncSession, session_id: str | None) -> Session
             )
         )
 
-    key = _seating_key if mode.seating else _default_key
-    rows.sort(key=lambda r: key(r, college_order))
+    rows.sort(key=lambda r: _default_key(r, college_order))
     return SessionRows(mode=mode, rows=rows)
 
 
