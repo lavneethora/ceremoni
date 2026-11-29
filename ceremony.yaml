@@ -1,46 +1,22 @@
 # Ceremoni — Ceremony Configuration
-# Edit this file to set up graduation events, sessions, and college walk order.
-# After editing, restart the server or hit the "Reload Config" button.
+# Edit this file to set up graduation events and sessions.
+#
+# A change here takes effect when the server starts, so deploying is enough.
+# There is no button for it. To reload without a deploy, POST to
+# /admin/api/reload-config while signed in as an admin.
+#
+# A bad config does not stop the site: startup logs the problem and carries
+# on with whatever was loaded before.
 
 events:
-  # active: false keeps a ceremony's data and history but takes it out of the
-  # session pickers, so last year's events stop cluttering the live ones.
-  - name: Spring 2026 Undergraduate
-    active: false
-    sessions:
-      - label: "Friday 9:00 AM"
-        date: "2026-05-15"
-        time: "9:00 AM"
-        colleges:
-          - College of Arts & Sciences
-
-      - label: "Friday 1:30 PM"
-        date: "2026-05-15"
-        time: "1:30 PM"
-        colleges:
-          - College of Education
-          - College of Health & Human Sciences
-          - Edward E. Whitacre Jr. College of Engineering
-
-      - label: "Saturday 9:00 AM"
-        date: "2026-05-16"
-        time: "9:00 AM"
-        colleges:
-          - Honors College
-          - J.T. & Margaret Talkington College of Visual & Performing Arts
-          - Jerry S. Rawls College of Business Administration
-
-      - label: "Saturday 1:30 PM"
-        date: "2026-05-16"
-        time: "1:30 PM"
-        colleges:
-          - Huckabee College of Architecture
-          - School of Professional Studies
-          - College of Media & Communication
-          - Davis College of Agricultural Sciences & Natural Resources
-
   # Session options:
   #   roster: true    students come from an imported roster, not from colleges
+  #   enroll: form    syncing puts whoever submitted onto the roster, so there
+  #                   is no CSV to import. Leave it out when the roster comes
+  #                   from somewhere else.
+  #   requires:       fields every student must have before a clip is made.
+  #                   One missing means that student is listed, not announced
+  #                   with the missing part quietly dropped. major, honors.
   #   form:           which Microsoft Form this session syncs from. Omit it and
   #                   the session uses the Form named in the environment.
   #                   key scopes response ids, because Forms numbers responses
@@ -79,3 +55,41 @@ events:
           key: form1
           workbook: "Ceremoni - Graduation Name Pronunciation.xlsx"
           folder: "Ceremoni - Graduation Name Pronunciation"
+  
+  # Kept as a worked example of the other shape a session can take: no
+  # roster, membership decided by college, announced in college order.
+  # Nothing uses it today. active: false keeps it out of the session
+  # pickers, and the dates are TBD because next spring is not scheduled.
+  - name: Spring 2027
+    active: false
+    sessions:
+      - label: "Friday 9:00 AM"
+        date: "TBD"
+        time: "9:00 AM"
+        colleges:
+          - College of Arts & Sciences
+
+      - label: "Friday 1:30 PM"
+        date: "TBD"
+        time: "1:30 PM"
+        colleges:
+          - College of Education
+          - College of Health & Human Sciences
+          - Edward E. Whitacre Jr. College of Engineering
+
+      - label: "Saturday 9:00 AM"
+        date: "TBD"
+        time: "9:00 AM"
+        colleges:
+          - Honors College
+          - J.T. & Margaret Talkington College of Visual & Performing Arts
+          - Jerry S. Rawls College of Business Administration
+
+      - label: "Saturday 1:30 PM"
+        date: "TBD"
+        time: "1:30 PM"
+        colleges:
+          - Huckabee College of Architecture
+          - School of Professional Studies
+          - College of Media & Communication
+          - Davis College of Agricultural Sciences & Natural Resources
