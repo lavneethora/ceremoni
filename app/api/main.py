@@ -37,6 +37,49 @@ if not _session_secret:
         "SESSION_SECRET (or MS_CLIENT_SECRET) must be set — refusing to start "
         "with a forgeable session key. Generate one: python -c 'import secrets; print(secrets.token_hex(32))'"
     )
+@app.middleware("http")
+async def end_sessions_for_changed_accounts(request: Request, call_next):
+    """Stop honouring a local sign-in whose account changed or went away.
+
+    Added before SessionMiddleware on purpose. Starlette runs the most
+    recently added middleware outermost, so SessionMiddleware wraps this
+    one and request.session is populated by the time this runs.
+
+    This is the one place it can go. require_role is called inline in
+    twenty six routes and is synchronous, so a lookup there would mean
+    changing every call site; here it costs one lookup by indexed username
+    on requests that carry a local session, and nothing polls the server
+    often enough for that to matter.
+
+    A session with kind "microsoft" has no password of ours to version. A
+    session with neither kind nor pv predates this and ages out within the
+    session lifetime.
+    """
+    user = request.session.get("user") or {}
+    if user.get("kind") == "local" and "pv" in user:
+        from sqlalchemy import select
+
+        from app.models import User
+
+        async with async_session() as db:
+            row = (
+                await db.execute(
+                    select(User.password_version, User.role).where(
+                        User.username == user.get("name")
+                    )
+                )
+            ).first()
+
+        # No row means the account was deleted. A different version means
+        # the password changed. A different role means it was changed under
+        # them, and carrying on with the old one would be the wrong answer
+        # in the permissive direction.
+        if row is None or row.password_version != user["pv"] or row.role != user.get("role"):
+            request.session.clear()
+
+    return await call_next(request)
+
+
 app.add_middleware(
     SessionMiddleware,
     secret_key=_session_secret,
