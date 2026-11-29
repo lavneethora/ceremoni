@@ -45,7 +45,7 @@ class QueueRow:
     student: Student
     entry: SessionEntry | None
     played: bool
-    seat_position: int | None
+    announce_order: int | None
     honors_level: str | None
     major: str | None
     in_queue: bool
@@ -105,18 +105,18 @@ async def load_session_rows(db: AsyncSession, session_id: str | None) -> Session
     for student, entry in pairs:
         if mode.uses_entries:
             played = bool(entry and entry.played)
-            seat_position = entry.seat_position if entry else None
+            announce_order = entry.announce_order if entry else None
             in_queue = not played
         else:
             played = student.played
-            seat_position = None
+            announce_order = None
             in_queue = not played
         rows.append(
             QueueRow(
                 student=student,
                 entry=entry,
                 played=played,
-                seat_position=seat_position,
+                announce_order=announce_order,
                 honors_level=entry.honors_level if entry else None,
                 major=(entry.major if entry and entry.major else student.major),
                 in_queue=in_queue,

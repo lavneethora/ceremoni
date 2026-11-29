@@ -40,9 +40,9 @@ from app.services.config_loader import (
 )
 from app.services.roster_import import RosterImportError, clear_roster, import_roster
 from app.services.storage_cleanup import delete_orphans
-from app.services.seating import (
-    SeatingConflict,
-    seat_student,
+from app.services.announce_order import (
+    AnnounceOrderConflict,
+    assign_announce_order,
 )
 from app.services.session_queue import get_session_mode, load_session_rows, reset_played, set_played
 
@@ -69,7 +69,7 @@ def _student_payload(row, roster: bool = False) -> dict:
         "degree_level": student.degree_level,
         "played": row.played,
         "sort_order": student.sort_order,
-        "seat_position": row.seat_position,
+        "announce_order": row.announce_order,
         "honors_level": row.honors_level,
         "status": recordings[0].processing_status if recordings else "no_recording",
         "has_audio": bool(recordings and recordings[0].generated_audio_url),
@@ -85,7 +85,7 @@ def _queue_payload(row, roster: bool = False) -> dict:
         "typed_name": student.typed_name,
         "college": student.college,
         "major": row.major,
-        "seat_position": row.seat_position,
+        "announce_order": row.announce_order,
         "honors_level": row.honors_level,
         "has_audio": bool(student.recordings and student.recordings[0].generated_audio_url),
         "announcement": _announcement(row, roster),
@@ -488,17 +488,16 @@ async def scan_card(
         raise HTTPException(409, str(e))
 
     already_played = entry.played
-    student = entry.student  # get_ready_entry eager loads this; seat_student does not
+    student = entry.student  # get_ready_entry eager loads this; the allocator does not
 
-    # seat_position doubles as the order actually announced. There are no
-    # migrations, so no column can be added for it, and seat_student already
-    # handles finding the next free number and losing a race for it.
-    position = entry.seat_position
+    # The first scan of a card gives this student their place in the order.
+    # Scanning again keeps the number they already have.
+    position = entry.announce_order
     if position is None:
         try:
-            seated, _new = await seat_student(session, session_id, student_id)
-            position = seated.seat_position
-        except (SeatingConflict, LookupError) as e:
+            assigned, _new = await assign_announce_order(session, session_id, student_id)
+            position = assigned.announce_order
+        except (AnnounceOrderConflict, LookupError) as e:
             raise HTTPException(409, str(e))
 
     if not already_played:

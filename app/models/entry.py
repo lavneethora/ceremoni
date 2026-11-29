@@ -16,7 +16,7 @@ class SessionEntry(Base):
     __tablename__ = "session_entries"
     __table_args__ = (
         UniqueConstraint("session_id", "student_id", name="uq_session_entry_student"),
-        UniqueConstraint("session_id", "seat_position", name="uq_session_entry_seat"),
+        UniqueConstraint("session_id", "announce_order", name="uq_session_entry_announce_order"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -28,7 +28,14 @@ class SessionEntry(Base):
     )
     honors_level: Mapped[str | None] = mapped_column(Text, nullable=True)  # "honors" or "highest_honors"
     major: Mapped[str | None] = mapped_column(Text, nullable=True)  # overrides Student.major when set
-    seat_position: Mapped[int | None] = mapped_column(Integer, nullable=True)  # starts at 1
+    # The order this student is announced in, 1, 2, 3... Set when their card
+    # is scanned at the stage, so it is the order they actually arrive in,
+    # and never changed once given. None until they are scanned.
+    #
+    # It was called seat_position, from when ceremonies assigned seats and
+    # the seat decided the order. Renaming it needed a migration, which is
+    # why it kept the old name for so long.
+    announce_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
     checked_in_at: Mapped[datetime | None] = mapped_column(nullable=True)
     played: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     announcement_key: Mapped[str | None] = mapped_column(Text, nullable=True)
