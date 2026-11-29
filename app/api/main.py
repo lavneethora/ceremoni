@@ -56,7 +56,15 @@ async def end_sessions_for_changed_accounts(request: Request, call_next):
     session lifetime.
     """
     user = request.session.get("user") or {}
-    if user.get("kind") == "local" and "pv" in user:
+    if user.get("kind") == "local":
+        uid = user.get("uid")
+        if not uid:
+            # A local session from before accounts were identified by id.
+            # Cleared rather than exempted, so the window where the check
+            # could be skipped does not outlive this deploy.
+            request.session.clear()
+            return await call_next(request)
+
         from sqlalchemy import select
 
         from app.models import User
@@ -64,17 +72,17 @@ async def end_sessions_for_changed_accounts(request: Request, call_next):
         async with async_session() as db:
             row = (
                 await db.execute(
-                    select(User.password_version, User.role).where(
-                        User.username == user.get("name")
-                    )
+                    select(User.password_version, User.role).where(User.id == uid)
                 )
             ).first()
 
-        # No row means the account was deleted. A different version means
-        # the password changed. A different role means it was changed under
-        # them, and carrying on with the old one would be the wrong answer
-        # in the permissive direction.
-        if row is None or row.password_version != user["pv"] or row.role != user.get("role"):
+        # No row means the account was deleted, and looking it up by id
+        # rather than by name means a recreated username is a different
+        # account rather than the same one. A different version means the
+        # password changed. A different role means it was changed under
+        # them, and carrying on with the old one would be wrong in the
+        # permissive direction.
+        if row is None or row.password_version != user.get("pv") or row.role != user.get("role"):
             request.session.clear()
 
     return await call_next(request)
