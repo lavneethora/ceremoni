@@ -185,7 +185,13 @@ async def login_local(
     # some key is missing. pv is the account's password version at the moment
     # of signing in; raising it in manage_users ends this session.
     request.session["user"] = {
+        # name is for display. uid is the identity the per-request check
+        # uses, because a username can be deleted and made again, and the
+        # new row would start at version 1 with the same role, so a session
+        # held by an idle browser would start matching a different account
+        # that happens to share the name. An id cannot be recreated.
         "name": account.username,
+        "uid": account.id,
         "role": account.role,
         "kind": "local",
         "pv": account.password_version,
