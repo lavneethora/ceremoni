@@ -18,6 +18,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ALEMBIC = os.path.join(HERE, ".venv", "bin", "alembic")
 
+# The first revision, describing what create_all produced. Fixed forever.
+BASELINE = "a57752377067"
+
 ACTIONS = {
     "0": ("connect", None,
           "Open a connection with the app's own settings and run SELECT 1."
@@ -30,9 +33,13 @@ ACTIONS = {
           "Compare the database against the models and report any drift"),
     "4": ("upgrade", ["upgrade", "head"],
           "Apply every migration not yet applied. THIS CHANGES THE SCHEMA"),
-    "5": ("stamp", ["stamp", "head"],
-          "Record the database as being at the latest revision WITHOUT running"
-          " any migration. For a database create_all already built"),
+    # Deliberately the baseline, not head. A database that create_all built
+    # has the baseline schema and nothing after it, so stamping it at head
+    # would mark every later migration as applied and they would never run.
+    "5": ("stamp", ["stamp", BASELINE],
+          "Record the database as being at the BASELINE, without running"
+          " anything. For a database create_all built, which then needs"
+          " option 4 to apply everything since"),
     "6": ("downgrade", ["downgrade", "-1"],
           "Undo the most recent migration. THIS CHANGES THE SCHEMA"),
 }
@@ -42,6 +49,23 @@ WRITES = {"upgrade", "stamp", "downgrade"}
 
 def _host_only(url: str) -> str:
     return url.split("@")[-1] if "@" in url else url
+
+
+def _redact(text: str, url: str) -> str:
+    """Take the password out of anything on its way to the terminal.
+
+    Measured: neither SQLAlchemy nor asyncpg puts the url in the errors
+    these paths raise today. This is so that a version which starts to
+    cannot print a production password into a terminal, and from there
+    into a pasted bug report.
+    """
+    if "@" not in url or "//" not in url:
+        return text
+    userinfo = url.split("@")[0].split("//", 1)[-1]
+    for secret in (url, userinfo, userinfo.split(":", 1)[-1]):
+        if secret and len(secret) > 3:
+            text = text.replace(secret, "***")
+    return text
 
 
 def _test_connection(url: str) -> None:
@@ -62,8 +86,11 @@ def _test_connection(url: str) -> None:
 
     try:
         args = connect_args(url)
-    except RuntimeError as e:
-        print(f"\nRefused before connecting:\n  {e}")
+    except Exception as e:
+        # Not just RuntimeError: a malformed url raises ValueError or
+        # SQLAlchemy's ArgumentError from the parse, and those escaped as a
+        # raw traceback.
+        print(f"\nRefused before connecting:\n  {type(e).__name__}: {_redact(str(e), url)}")
         sys.exit(1)
 
     if "ssl" in args:
@@ -75,7 +102,12 @@ def _test_connection(url: str) -> None:
     print(f"  statement cache:  {'off' if args.get('statement_cache_size') == 0 else 'default'}")
 
     async def go() -> str:
-        engine = create_async_engine(normalize(url), connect_args=args)
+        engine = create_async_engine(
+            normalize(url),
+            connect_args=args,
+            # Keeps query parameter values out of error messages.
+            hide_parameters=True,
+        )
         try:
             async with engine.connect() as conn:
                 # select 1 proves the connection; the version is only worth
@@ -90,10 +122,10 @@ def _test_connection(url: str) -> None:
     try:
         version = asyncio.run(go())
     except ssl.SSLCertVerificationError as e:
-        print(f"\n  FAILED on the certificate: {e}\n{CERT_HELP}")
+        print(f"\n  FAILED on the certificate: {_redact(str(e), url)}\n{CERT_HELP}")
         sys.exit(1)
     except Exception as e:
-        print(f"\n  FAILED: {type(e).__name__}: {e}")
+        print(f"\n  FAILED: {type(e).__name__}: {_redact(str(e), url)}")
         sys.exit(1)
 
     print(f"\n  Connected. Server says: {version[:60]}")
@@ -133,7 +165,10 @@ def main() -> None:
     if name in WRITES:
         print(f"\n{name} against {_host_only(url)}.")
         if name == "stamp":
-            print("This writes only the alembic_version table. No schema change.")
+            print(f"This records the database as being at {BASELINE}, the")
+            print("baseline. It writes only the alembic_version table and makes")
+            print("no schema change. Follow it with option 4 to apply every")
+            print("migration since.")
         else:
             print("This changes the schema. There is no backup on the Supabase")
             print("free plan, so take a pg_dump first if you want one.")
