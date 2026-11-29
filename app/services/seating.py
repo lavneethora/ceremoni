@@ -1,19 +1,21 @@
 """
-Seating for sessions with `order: seating`.
+Allocating the order students are announced in.
 
-A student's seat is SessionEntry.seat_position (1, 2, 3, ...). Seats are appended
-in the order students sit, so the announcer reads them in that order. Removing a
-seat leaves a gap, which keeps every other student's number stable.
+SessionEntry.seat_position holds it, and the name is a leftover: this began
+as assigned seating, where a student's seat decided when they were read
+out. No ceremony uses assigned seats any more. Scanning a card at the
+stage appends the next number, so the order is the order they arrive.
+
+Numbers are only ever appended, so one already given out never changes.
 """
 
 from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import SessionCollege, SessionEntry, SessionState, Student
-from app.services.session_queue import get_session_mode
+from app.models import SessionEntry
 
 MAX_APPEND_ATTEMPTS = 5
 
@@ -41,22 +43,17 @@ async def _next_position(db: AsyncSession, session_id: str) -> int:
     return (result.scalar_one_or_none() or 0) + 1
 
 
-async def _entry_or_new(db: AsyncSession, session_id: str, student_id: str) -> SessionEntry:
-    """The student's entry, created for college based seating sessions. Raises LookupError."""
-    entry = await _entry_for(db, session_id, student_id)
-    if entry is not None:
-        return entry
-    if get_session_mode(session_id).roster:
-        raise LookupError("Student is not on this session's roster")
+async def _entry(db: AsyncSession, session_id: str, student_id: str) -> SessionEntry:
+    """The student's roster entry. Raises LookupError if they have none.
 
-    student = await db.get(Student, student_id)
-    colleges = (
-        await db.execute(select(SessionCollege.college).where(SessionCollege.session_id == session_id))
-    ).scalars().all()
-    if not student or student.college not in colleges:
-        raise LookupError("Student is not part of this session")
-    entry = SessionEntry(session_id=session_id, student_id=student_id)
-    db.add(entry)
+    It used to create one for a college based session, where a student
+    belonged by their college rather than by being on a roster. Scanning is
+    the only caller now and it refuses a session without a roster before
+    reaching here, so that branch was unreachable.
+    """
+    entry = await _entry_for(db, session_id, student_id)
+    if entry is None:
+        raise LookupError("Student is not on this session's roster")
     return entry
 
 
@@ -68,7 +65,7 @@ async def seat_student(db: AsyncSession, session_id: str, student_id: str) -> tu
     constraint decides and the loser retries with a fresh number.
     """
     for _ in range(MAX_APPEND_ATTEMPTS):
-        entry = await _entry_or_new(db, session_id, student_id)
+        entry = await _entry(db, session_id, student_id)
         if entry.seat_position is not None:
             return entry, False
 
@@ -82,107 +79,3 @@ async def seat_student(db: AsyncSession, session_id: str, student_id: str) -> tu
         return entry, True
 
     raise SeatingConflict("Could not find a free seat number, try again")
-
-
-async def seat_student_at(
-    db: AsyncSession, session_id: str, student_id: str, seat_position: int
-) -> tuple[SessionEntry, bool]:
-    """Seat a student at exactly this seat number, for seat-QR check-in.
-
-    Scanning the same seat's code again is a no-op for the same student. A
-    different student scanning an already taken seat is refused, and so is
-    moving a student who is already seated somewhere else, since seat QR
-    check-in only ever means "I am sitting in this seat".
-    """
-    entry = await _entry_or_new(db, session_id, student_id)
-    if entry.seat_position == seat_position:
-        return entry, False
-    if entry.seat_position is not None:
-        raise SeatingConflict(f"You are already seated at {entry.seat_position}")
-
-    taken = await db.execute(
-        select(SessionEntry.id).where(
-            SessionEntry.session_id == session_id, SessionEntry.seat_position == seat_position
-        )
-    )
-    if taken.scalar_one_or_none() is not None:
-        raise SeatingConflict(f"Seat {seat_position} is already taken")
-
-    entry.seat_position = seat_position
-    entry.checked_in_at = datetime.utcnow()
-    try:
-        await db.commit()
-    except IntegrityError:
-        await db.rollback()
-        raise SeatingConflict(f"Seat {seat_position} is already taken")
-    return entry, True
-
-
-async def unseat_student(db: AsyncSession, session_id: str, student_id: str) -> None:
-    entry = await _entry_for(db, session_id, student_id)
-    if entry is None or entry.seat_position is None:
-        return
-    if entry.played:
-        raise SeatingConflict("This student has already been announced")
-    entry.seat_position = None
-    entry.checked_in_at = None
-    await db.commit()
-
-
-async def reorder_seating(db: AsyncSession, session_id: str, student_ids: list[str]) -> None:
-    """Give the seated students positions 1..n in the order given.
-
-    The list must be exactly the students seated right now, otherwise the page
-    is stale and someone's seat would be lost or duplicated.
-    """
-    if len(set(student_ids)) != len(student_ids):
-        raise SeatingConflict("The order lists a student twice")
-
-    result = await db.execute(
-        select(SessionEntry).where(
-            SessionEntry.session_id == session_id, SessionEntry.seat_position.is_not(None)
-        )
-    )
-    seated = {e.student_id: e for e in result.scalars().all()}
-    if set(seated) != set(student_ids):
-        raise SeatingConflict("The seating changed, reload and try again")
-
-    # Negate first so no row ever collides with another row's old or new number
-    await db.execute(
-        update(SessionEntry)
-        .where(SessionEntry.session_id == session_id, SessionEntry.seat_position.is_not(None))
-        .values(seat_position=-SessionEntry.seat_position)
-    )
-    # Plain UPDATEs, because the loaded objects still hold the old numbers and an
-    # unchanged-looking value would be skipped
-    for position, student_id in enumerate(student_ids, start=1):
-        await db.execute(
-            update(SessionEntry)
-            .where(SessionEntry.id == seated[student_id].id)
-            .values(seat_position=position)
-        )
-    await db.commit()
-
-
-async def clear_seating(db: AsyncSession, session_id: str) -> None:
-    """Remove every seat and reset the played state so the session can start over."""
-    await db.execute(
-        update(SessionEntry)
-        .where(SessionEntry.session_id == session_id)
-        .values(seat_position=None, checked_in_at=None, played=False)
-    )
-    await db.commit()
-
-
-async def is_checkin_open(db: AsyncSession, session_id: str) -> bool:
-    state = await db.get(SessionState, session_id)
-    return bool(state and state.checkin_open)
-
-
-async def set_checkin_open(db: AsyncSession, session_id: str, open_: bool) -> None:
-    state = await db.get(SessionState, session_id)
-    if state is None:
-        db.add(SessionState(session_id=session_id, checkin_open=open_))
-    else:
-        state.checkin_open = open_
-    await db.commit()

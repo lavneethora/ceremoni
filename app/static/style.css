@@ -257,22 +257,6 @@ select:focus {
     cursor: grab;
 }
 
-.student-row .seat-number {
-    width: 32px;
-    margin-right: 8px;
-    color: #6b6b6b;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-}
-
-.student-row.seating {
-    cursor: default;
-}
-
-.student-row.unseated .name {
-    color: #6b6b6b;
-    font-weight: 400;
-}
 
 .student-row .honors-tag {
     margin-right: 16px;

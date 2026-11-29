@@ -14,7 +14,6 @@ SCOPES = ["User.Read", "Files.Read"]
 REDIRECT_PATH = "/auth/callback"
 
 MODE_ADMIN = "admin"
-MODE_STUDENT = "student"
 
 # Login flows in flight, keyed by the OAuth state parameter.
 # Cookie sessions are too small for MSAL's flow object, and phone camera apps
@@ -80,15 +79,12 @@ def _drop_old_flows() -> None:
 def get_login_url(redirect_uri: str, mode: str = MODE_ADMIN, intent: dict | None = None) -> tuple[str, str]:
     """Start a Microsoft sign-in. Returns (url, state).
 
-    Admin sign-in asks for Graph access to read the Forms workbook. Student
-    sign-in asks for nothing beyond identity and always shows the account
-    picker, so a shared phone does not silently reuse someone else's account.
+    Asks for the Graph access that reading the Forms workbook needs. There
+    used to be a second mode for students signing in to check themselves
+    in, which asked for identity only; card scanning replaced it.
     """
     app = _get_msal_app()
-    if mode == MODE_STUDENT:
-        flow = app.initiate_auth_code_flow([], redirect_uri=redirect_uri, prompt="select_account")
-    else:
-        flow = app.initiate_auth_code_flow(SCOPES, redirect_uri=redirect_uri)
+    flow = app.initiate_auth_code_flow(SCOPES, redirect_uri=redirect_uri)
     state = flow.get("state", "")
     _drop_old_flows()
     _auth_flows[state] = {"flow": flow, "mode": mode, "intent": intent or {}, "created_at": time.time()}
@@ -133,26 +129,6 @@ async def handle_callback(request: Request, record: dict) -> dict:
         "role": ROLE_ADMIN,
         "token_id": _store_admin_token(result["access_token"], int(result.get("expires_in", 3600))),
     }
-
-
-def handle_student_callback(request: Request, record: dict) -> dict:
-    """Finish a student sign-in. Returns who they are and nothing else.
-
-    No Graph call is made and no token is kept: the signed identity claims are
-    all that is needed to look the student up on the roster.
-    """
-    app = _get_msal_app()
-    result = app.acquire_token_by_auth_code_flow(record["flow"], dict(request.query_params))
-    claims = result.get("id_token_claims")
-    if "error" in result or not claims:
-        raise HTTPException(403, "Sign-in did not complete. Please scan the code and try again.")
-
-    emails = []
-    for key in ("preferred_username", "email", "upn"):
-        value = claims.get(key)
-        if value and value.lower() not in emails:
-            emails.append(value.lower())
-    return {"emails": emails, "name": claims.get("name", "")}
 
 
 # --- Local accounts -------------------------------------------------------

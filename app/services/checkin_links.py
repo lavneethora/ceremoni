@@ -1,19 +1,20 @@
 """
-Signed values for student check-in.
+Signed values for the printed cards.
 
-QR codes carry an HMAC of what they unlock, so a link cannot be guessed or
-edited to point at another session. The key is derived from the session
-secret with a label, so it is never the same key that signs login cookies.
+A card carries an HMAC of what it unlocks, so one cannot be guessed or
+edited to point at another student or another session. The key is derived
+from the session secret with a label, so it is never the same key that
+signs login cookies.
+
+There used to be signed links and a short lived confirm token here too,
+for students checking themselves in from their phones. Card scanning
+replaced that, and nothing signed here expires.
 """
 
 import hashlib
 import hmac
 
-from itsdangerous import BadData, URLSafeTimedSerializer
-
 from app.config import settings
-
-CONFIRM_MAX_AGE_SECONDS = 15 * 60
 
 
 def _secret() -> bytes:
@@ -29,39 +30,6 @@ def _key(label: str) -> bytes:
 
 def _sign(label: str, message: str) -> str:
     return hmac.new(_key(label), message.encode(), hashlib.sha256).hexdigest()[:32]
-
-
-def line_signature(session_id: str) -> str:
-    return _sign("checkin-qr-v1", f"line:{session_id}")
-
-
-def line_signature_ok(session_id: str, signature: str) -> bool:
-    return hmac.compare_digest(line_signature(session_id), signature or "")
-
-
-def seat_signature(session_id: str, seat_position: int) -> str:
-    return _sign("checkin-qr-v1", f"seat:{session_id}:{seat_position}")
-
-
-def seat_signature_ok(session_id: str, seat_position: int, signature: str) -> bool:
-    return hmac.compare_digest(seat_signature(session_id, seat_position), signature or "")
-
-
-def _confirm_serializer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(_key("checkin-confirm-v1"), salt="checkin-confirm")
-
-
-def make_confirm_token(payload: dict) -> str:
-    return _confirm_serializer().dumps(payload)
-
-
-def read_confirm_token(token: str) -> dict | None:
-    """The payload if the token is genuine and recent, otherwise None."""
-    try:
-        data = _confirm_serializer().loads(token, max_age=CONFIRM_MAX_AGE_SECONDS)
-    except BadData:
-        return None
-    return data if isinstance(data, dict) else None
 
 
 # A card is printed weeks before the ceremony and has to survive a roster

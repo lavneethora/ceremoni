@@ -10,7 +10,6 @@ from app.config import settings
 from app.db import async_session, init_db
 from app.api.routes import reader_router, router
 from app.api.admin_routes import router as admin_router
-from app.api.checkin_public import router as checkin_router
 from app.auth import admin_or_reader, require_admin
 
 
@@ -98,7 +97,6 @@ app.add_middleware(
 app.include_router(router)
 app.include_router(reader_router)
 app.include_router(admin_router)
-app.include_router(checkin_router)
 
 # Static files and templates
 static_dir = os.path.join(os.path.dirname(__file__), "..", "static")
@@ -143,22 +141,10 @@ async def reader(request: Request):
     return templates.TemplateResponse(request, "reader.html", {"user": user})
 
 
-@app.get("/admin/checkin")
-async def checkin(request: Request):
-    user = require_admin(request)
-    return templates.TemplateResponse(request, "checkin.html", {"user": user})
-
-
 @app.get("/admin/cards")
 async def student_cards(request: Request):
     require_admin(request)
     return templates.TemplateResponse(request, "cards.html", {})
-
-
-@app.get("/admin/checkin/seats")
-async def checkin_seats(request: Request):
-    require_admin(request)
-    return templates.TemplateResponse(request, "checkin_seats.html", {})
 
 
 @app.get("/")

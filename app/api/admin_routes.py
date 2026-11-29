@@ -4,12 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.checkin_public import complete_student_signin, student_signin_failed
 from app.auth import (
-    MODE_STUDENT,
     get_login_url,
     handle_callback,
-    handle_student_callback,
     forget_admin_token,
     get_admin_token,
     require_admin,
@@ -33,10 +30,8 @@ from app.services.announcements import (
     start_generation,
 )
 from app.services.checkin_links import (
-    line_signature,
     make_card_code,
     parse_card_code,
-    seat_signature,
 )
 from app.services.config_loader import (
     any_sessions_loaded,
@@ -47,12 +42,7 @@ from app.services.roster_import import RosterImportError, clear_roster, import_r
 from app.services.storage_cleanup import delete_orphans
 from app.services.seating import (
     SeatingConflict,
-    clear_seating,
-    is_checkin_open,
-    reorder_seating,
     seat_student,
-    set_checkin_open,
-    unseat_student,
 )
 from app.services.session_queue import get_session_mode, load_session_rows, reset_played, set_played
 
@@ -119,14 +109,6 @@ async def auth_callback(request: Request):
     record = take_flow(state)
     if not record:
         raise HTTPException(400, "Invalid or expired auth session. Please try logging in again.")
-
-    if record["mode"] == MODE_STUDENT:
-        # Students never get a cookie or an admin session, only a page with their own check-in
-        try:
-            identity = handle_student_callback(request, record)
-        except HTTPException:
-            return student_signin_failed(request)
-        return await complete_student_signin(request, record, identity)
 
     # An admin login must finish in the browser that started it
     if request.session.get("auth_state") != state:
@@ -553,144 +535,6 @@ async def session_announcement_status(
 
 
 # --- Seating: usher check-in ---
-
-def _require_seating_session(session_id: str) -> None:
-    if not get_session_mode(session_id).seating:
-        raise HTTPException(400, "This session does not use seating order")
-
-
-@router.get("/api/sessions/{session_id}/seating")
-async def seating_state(
-    session_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    """Everyone in the session with their seat (or none), plus whether student check-in is open."""
-    require_admin(request)
-    _require_seating_session(session_id)
-
-    loaded = await load_session_rows(session, session_id)
-    return {
-        "checkin_open": await is_checkin_open(session, session_id),
-        "students": [_student_payload(row, loaded.mode.roster) for row in loaded.rows],
-    }
-
-
-@router.get("/api/sessions/{session_id}/checkin/links")
-async def checkin_links(session_id: str, request: Request):
-    """The addresses to put in QR codes for this session."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    line_url = str(request.url_for("start_line_checkin", session_id=session_id))
-    return {"line_url": f"{line_url}?k={line_signature(session_id)}"}
-
-
-MAX_SEAT_SHEET = 500
-
-
-@router.get("/api/sessions/{session_id}/checkin/seat-links")
-async def checkin_seat_links(session_id: str, request: Request, seat_from: int, seat_to: int):
-    """The signed addresses to print as one QR per seat, for seats seat_from..seat_to."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    if seat_from < 1 or seat_to < seat_from:
-        raise HTTPException(400, "Enter a valid seat range")
-    if seat_to - seat_from + 1 > MAX_SEAT_SHEET:
-        raise HTTPException(400, f"A sheet can hold at most {MAX_SEAT_SHEET} seats at a time")
-
-    base = str(request.url_for("start_seat_checkin", session_id=session_id, seat_position=0))[:-1]
-    return {
-        "seats": [
-            {"seat": n, "url": f"{base}{n}?k={seat_signature(session_id, n)}"}
-            for n in range(seat_from, seat_to + 1)
-        ]
-    }
-
-
-@router.post("/api/sessions/{session_id}/seating/{student_id}")
-async def seat_one_student(
-    session_id: str,
-    student_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    """Seat a student at the end of the line. Seating someone already seated changes nothing."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    try:
-        entry, newly_seated = await seat_student(session, session_id, student_id)
-    except LookupError as e:
-        raise HTTPException(404, str(e))
-    except SeatingConflict as e:
-        raise HTTPException(409, str(e))
-    return {"seat_position": entry.seat_position, "newly_seated": newly_seated}
-
-
-@router.delete("/api/sessions/{session_id}/seating/{student_id}")
-async def unseat_one_student(
-    session_id: str,
-    student_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    require_admin(request)
-    _require_seating_session(session_id)
-    try:
-        await unseat_student(session, session_id, student_id)
-    except SeatingConflict as e:
-        raise HTTPException(409, str(e))
-    return {"status": "ok"}
-
-
-@router.put("/api/sessions/{session_id}/seating/order")
-async def reorder_session_seating(
-    session_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    """Body: {"order": [student ids]}, exactly the seated students in their new order."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    body = await request.json()
-    order = body.get("order") if isinstance(body, dict) else None
-    if not isinstance(order, list) or not all(isinstance(i, str) for i in order):
-        raise HTTPException(400, "Expected a list of student ids in 'order'")
-    try:
-        await reorder_seating(session, session_id, order)
-    except SeatingConflict as e:
-        raise HTTPException(409, str(e))
-    return {"status": "ok"}
-
-
-@router.delete("/api/sessions/{session_id}/seating")
-async def clear_session_seating(
-    session_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    """Remove every seat and reset played state for the session."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    await clear_seating(session, session_id)
-    return {"status": "ok"}
-
-
-@router.put("/api/sessions/{session_id}/checkin")
-async def set_session_checkin(
-    session_id: str,
-    request: Request,
-    session: AsyncSession = Depends(get_session),
-):
-    """Body: {"open": true or false}. Controls whether students can check themselves in."""
-    require_admin(request)
-    _require_seating_session(session_id)
-    body = await request.json()
-    open_ = body.get("open") if isinstance(body, dict) else None
-    if not isinstance(open_, bool):
-        raise HTTPException(400, "Expected true or false in 'open'")
-    await set_checkin_open(session, session_id, open_)
-    return {"checkin_open": open_}
-
 
 # --- Storage housekeeping ---
 

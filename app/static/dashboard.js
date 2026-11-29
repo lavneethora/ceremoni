@@ -52,10 +52,6 @@ async function init() {
     }
 }
 
-function isSeatingSession() {
-    return (sessionOptions[currentSessionId] || {}).order === 'seating';
-}
-
 function isRosterSession() {
     return (sessionOptions[currentSessionId] || {}).roster === true;
 }
@@ -178,27 +174,11 @@ function renderStudents() {
         return;
     }
 
-    const seating = isSeatingSession();
     const roster = isRosterSession();
     let currentCollege = '';
-    let sawSeated = false;
-    let sawUnseated = false;
-    let seatedBox = null; // its own container so dragging cannot cross into the unseated rows
 
     for (const s of students) {
-        const unseated = seating && s.seat_position === null;
-
-        if (seating) {
-            if (!unseated && !sawSeated) {
-                sawSeated = true;
-                studentList.appendChild(createHeader('Seating order'));
-                seatedBox = document.createElement('div');
-                studentList.appendChild(seatedBox);
-            } else if (unseated && !sawUnseated) {
-                sawUnseated = true;
-                studentList.appendChild(createHeader('Not yet seated'));
-            }
-        } else if (!roster && s.college && s.college !== currentCollege) {
+        if (!roster && s.college && s.college !== currentCollege) {
             // Only a college session groups by college. Everyone in a roster
             // session comes from the one college that gave us the roster, and
             // the Form no longer asks, so grouping there is a header with the
@@ -208,24 +188,12 @@ function renderStudents() {
         }
 
         const row = document.createElement('div');
-        row.className = 'student-row' + (s.played ? ' played' : '')
-            + (seating ? ' seating' : '') + (unseated ? ' unseated' : '');
+        row.className = 'student-row' + (s.played ? ' played' : '');
         row.dataset.id = s.id;
 
         const lead = document.createElement('span');
-        if (seating) {
-            lead.className = 'seat-number';
-            lead.textContent = unseated ? '' : String(s.seat_position);
-            if (!unseated) {
-                const grip = document.createElement('span');
-                grip.className = 'drag-handle';
-                grip.textContent = '::';
-                row.appendChild(grip);
-            }
-        } else {
-            lead.className = 'drag-handle';
-            lead.textContent = '::';
-        }
+        lead.className = 'drag-handle';
+        lead.textContent = '::';
 
         const name = document.createElement('span');
         name.className = 'name';
@@ -255,8 +223,8 @@ function renderStudents() {
         status.className = 'status ' + statusClass;
         status.textContent = statusText;
 
-        // Checking a name before the ceremony has nothing to do with seating
-        // or the queue: it plays the clip and changes nothing.
+        // Checking a name before the ceremony has nothing to do with the
+        // queue: it plays the clip and changes nothing.
         const previewBtn = document.createElement('button');
         previewBtn.className = 'btn-icon preview-btn';
         previewBtn.type = 'button';
@@ -317,43 +285,17 @@ function renderStudents() {
         row.appendChild(previewBtn);
         row.appendChild(reprocessBtn);
         row.appendChild(status);
-        (seating && !unseated ? seatedBox : studentList).appendChild(row);
+        studentList.appendChild(row);
     }
 
-    if (seating) {
-        // Seated students are reordered within the session, never through the global sort order
-        if (seatedBox) {
-            sortableInstance = new Sortable(seatedBox, {
-                handle: '.drag-handle',
-                ghostClass: 'sortable-ghost',
-                onEnd: saveSeatingOrder,
-            });
-        }
-    } else {
-        sortableInstance = new Sortable(studentList, {
-            handle: '.drag-handle',
-            ghostClass: 'sortable-ghost',
-            filter: '.student-group-header',
-            onEnd: saveOrder,
-        });
-    }
-}
-
-async function saveSeatingOrder() {
-    const sessionId = currentSessionId;
-    const order = Array.from(studentList.querySelectorAll('.student-row.seating:not(.unseated)'))
-        .map(row => row.dataset.id);
-    const resp = await fetch(`/admin/api/sessions/${sessionId}/seating/order`, {
-        method: 'PUT',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({order}),
+    sortableInstance = new Sortable(studentList, {
+        handle: '.drag-handle',
+        ghostClass: 'sortable-ghost',
+        filter: '.student-group-header',
+        onEnd: saveOrder,
     });
-    if (!resp.ok) {
-        const err = await resp.json().catch(() => ({}));
-        alert('Could not save the order: ' + (err.detail || 'Unknown error'));
-    }
-    if (sessionId === currentSessionId) await loadStudents();
 }
+
 
 async function saveOrder() {
     const rows = studentList.querySelectorAll('.student-row');
@@ -375,12 +317,6 @@ playNextBtn.addEventListener('click', async () => {
 
     if (data.done) {
         nowPlaying.style.display = 'block';
-        const started = document.querySelector('.student-row.played');
-        if (isSeatingSession() && !started) {
-            nowPlayingName.textContent = 'No students to play';
-            nowPlayingMeta.textContent = '';
-            return;
-        }
         nowPlayingName.textContent = 'Ceremony complete';
         nowPlayingMeta.textContent = '';
         playNextBtn.disabled = true;
