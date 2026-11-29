@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     ms_tenant_id: str = ""
     ms_client_id: str = ""
     ms_client_secret: str = ""
-    ms_form_id: str = ""
     ms_form_owner: str = ""  # UPN/email of whoever created the form
     # A new Form gets its own workbook and upload folder, so pointing at one is
     # a config change rather than a code change.
@@ -48,9 +47,6 @@ class Settings(BaseSettings):
     # ceremony day and bounds how long that can matter, where the fourteen
     # day default did not.
     session_max_age_seconds: int = 12 * 60 * 60
-
-    # Redis
-    redis_url: str = "redis://localhost:6379/0"
 
     # Supabase (optional — uses local storage if not set)
     supabase_url: str = ""
