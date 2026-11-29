@@ -49,11 +49,41 @@ def normalize(url: str) -> str:
     so they cannot be left on. They are not discarded: connect_args reads
     them back off the original url and turns them into its equivalents.
     """
+    # Surrounding whitespace and quotes come from pasting, and mean nothing.
+    url = url.strip().strip('"').strip("'").strip()
     if url.startswith("postgres://"):
         url = url.replace("postgres://", "postgresql+asyncpg://", 1)
     elif url.startswith("postgresql://"):
         url = url.replace("postgresql://", "postgresql+asyncpg://", 1)
     return url.split("?")[0]
+
+
+def parsed_url(url: str):
+    """The url parsed, or a RuntimeError saying what is wrong with it.
+
+    SQLAlchemy's own message is "Could not parse SQLAlchemy URL from given
+    URL string", which does not say what to look at. The usual cause is
+    pasting more than the url: Supabase's Connect dialog shows the string
+    wrapped as psql "postgresql://...", and copying the whole line brings
+    the command and the quotes along with it.
+    """
+    from sqlalchemy.engine import make_url
+
+    cleaned = normalize(url)
+    try:
+        return make_url(cleaned)
+    except Exception as e:
+        hint = ""
+        if cleaned.startswith(("psql ", "psql\t")):
+            hint = (
+                "\nIt starts with psql, so the command came along with the url."
+                "\nPaste only the part from postgresql:// onwards."
+            )
+        elif "://" not in cleaned:
+            hint = "\nThere is no scheme in it. It should start with postgresql://"
+        raise RuntimeError(
+            f"That is not a url this can read.\n  {type(e).__name__}: {e}{hint}"
+        ) from None
 
 
 def ca_file() -> str | None:
@@ -108,12 +138,10 @@ def connect_args(url: str) -> dict:
     accident, and a host that did not contain it disabled TLS entirely,
     which is the dangerous direction.
     """
-    if url.startswith("sqlite"):
+    if normalize(url).startswith("sqlite"):
         return {}
 
-    from sqlalchemy.engine import make_url
-
-    host = (make_url(normalize(url)).host or "").lower()
+    host = (parsed_url(url).host or "").lower()
     params = dict(parse_qsl(urlsplit(url).query))
 
     if not host:
