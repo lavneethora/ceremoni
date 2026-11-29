@@ -132,6 +132,9 @@ async def auth_callback(request: Request):
     if request.session.get("auth_state") != state:
         raise HTTPException(400, "Invalid or expired auth session. Please try logging in again.")
     user = await handle_callback(request, record)
+    # No password of ours to version, so nothing to check per request. Said
+    # out loud rather than left to be inferred from an absent key.
+    user["kind"] = "microsoft"
     request.session["user"] = user
     request.session.pop("auth_state", None)
     return RedirectResponse("/admin/dashboard")
@@ -177,7 +180,16 @@ async def login_local(
     # Start a fresh session rather than adding to whatever was there, so a
     # cookie set before signing in cannot survive into the signed-in one.
     request.session.clear()
-    request.session["user"] = {"name": account.username, "role": account.role}
+    # kind says which sign-in this was, so the per-request check in main.py
+    # exempts the Microsoft path deliberately rather than by noticing that
+    # some key is missing. pv is the account's password version at the moment
+    # of signing in; raising it in manage_users ends this session.
+    request.session["user"] = {
+        "name": account.username,
+        "role": account.role,
+        "kind": "local",
+        "pv": account.password_version,
+    }
     return RedirectResponse(
         "/admin/reader" if account.role == ROLE_READER else "/admin/dashboard",
         status_code=303,
