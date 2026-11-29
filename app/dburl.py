@@ -42,6 +42,23 @@ If you keep the file somewhere else, point DATABASE_CA_FILE at it.
 """
 
 
+def redact(text: str, url: str) -> str:
+    """Take the password out of anything on its way to a terminal.
+
+    Measured: neither SQLAlchemy nor asyncpg puts the url in the errors
+    these paths raise today. This is so that a version which starts to
+    cannot print a production password into a terminal, and from there
+    into a pasted bug report.
+    """
+    if "@" not in url or "//" not in url:
+        return text
+    userinfo = url.split("@")[0].split("//", 1)[-1]
+    for secret in (url, userinfo, userinfo.split(":", 1)[-1]):
+        if secret and len(secret) > 3:
+            text = text.replace(secret, "***")
+    return text
+
+
 def normalize(url: str) -> str:
     """The url in the form asyncpg wants, with its query removed.
 

@@ -275,12 +275,14 @@ async def main() -> None:
 
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    connect_args = (
-        {"ssl": "require", "statement_cache_size": 0}
-        if "supabase" in url or "pooler" in url
-        else {}
+    from app.dburl import connect_args, normalize, redact
+
+    # The shared settings: TLS verified against the pinned Supabase CA,
+    # and the pooler's statement cache off. This was a copy here that
+    # said ssl="require", which encrypts without checking who answers.
+    engine = create_async_engine(
+        normalize(url), connect_args=connect_args(url), hide_parameters=True
     )
-    engine = create_async_engine(url, connect_args=connect_args)
     Session = async_sessionmaker(engine)
 
     # Named columns rather than whole models on purpose. There are no
@@ -295,7 +297,7 @@ async def main() -> None:
         # A paused Supabase project and a wrong password look the same from
         # a traceback, so say which one it was and stop.
         await engine.dispose()
-        print(f"\nCould not read from {_host_only(url)}:\n  {type(e).__name__}: {e}")
+        print(f"\nCould not read from {_host_only(url)}:\n  {type(e).__name__}: {redact(str(e), url)}")
         print("\nIf the project is paused, restore it in the Supabase dashboard first.")
         return
 

@@ -79,12 +79,14 @@ async def main() -> None:
 
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-    connect_args = (
-        {"ssl": "require", "statement_cache_size": 0}
-        if "supabase" in url or "pooler" in url
-        else {}
+    from app.dburl import connect_args, normalize
+
+    # The shared settings: TLS verified against the pinned Supabase CA,
+    # and the pooler's statement cache off. This was a copy here that
+    # said ssl="require", which encrypts without checking who answers.
+    engine = create_async_engine(
+        normalize(url), connect_args=connect_args(url), hide_parameters=True
     )
-    engine = create_async_engine(url, connect_args=connect_args)
     Session = async_sessionmaker(engine)
 
     try:

@@ -60,23 +60,6 @@ def _host_only(url: str) -> str:
     return url.split("@")[-1] if "@" in url else url
 
 
-def _redact(text: str, url: str) -> str:
-    """Take the password out of anything on its way to the terminal.
-
-    Measured: neither SQLAlchemy nor asyncpg puts the url in the errors
-    these paths raise today. This is so that a version which starts to
-    cannot print a production password into a terminal, and from there
-    into a pasted bug report.
-    """
-    if "@" not in url or "//" not in url:
-        return text
-    userinfo = url.split("@")[0].split("//", 1)[-1]
-    for secret in (url, userinfo, userinfo.split(":", 1)[-1]):
-        if secret and len(secret) > 3:
-            text = text.replace(secret, "***")
-    return text
-
-
 def _backup(url: str) -> None:
     """pg_dump to a file outside the repository.
 
@@ -96,7 +79,7 @@ def _backup(url: str) -> None:
 
     from sqlalchemy.engine import make_url
 
-    from app.dburl import ca_file, normalize
+    from app.dburl import ca_file, normalize, redact
 
     pg_dump = shutil.which("pg_dump")
     if not pg_dump:
@@ -106,7 +89,7 @@ def _backup(url: str) -> None:
     try:
         parsed = make_url(normalize(url))
     except Exception as e:
-        print(f"\nCould not read that url: {type(e).__name__}: {_redact(str(e), url)}")
+        print(f"\nCould not read that url: {type(e).__name__}: {redact(str(e), url)}")
         return
 
     if parsed.get_backend_name() != "postgresql":
@@ -203,7 +186,7 @@ def _test_connection(url: str) -> None:
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import create_async_engine
 
-    from app.dburl import CERT_HELP, ca_file, connect_args, normalize
+    from app.dburl import CERT_HELP, ca_file, connect_args, normalize, redact
 
     try:
         args = connect_args(url)
@@ -211,7 +194,7 @@ def _test_connection(url: str) -> None:
         # Not just RuntimeError: a malformed url raises ValueError or
         # SQLAlchemy's ArgumentError from the parse, and those escaped as a
         # raw traceback.
-        print(f"\nRefused before connecting:\n  {type(e).__name__}: {_redact(str(e), url)}")
+        print(f"\nRefused before connecting:\n  {type(e).__name__}: {redact(str(e), url)}")
         return
 
     if "ssl" in args:
@@ -243,10 +226,10 @@ def _test_connection(url: str) -> None:
     try:
         version = asyncio.run(go())
     except ssl.SSLCertVerificationError as e:
-        print(f"\n  FAILED on the certificate: {_redact(str(e), url)}\n{CERT_HELP}")
+        print(f"\n  FAILED on the certificate: {redact(str(e), url)}\n{CERT_HELP}")
         return
     except Exception as e:
-        print(f"\n  FAILED: {type(e).__name__}: {_redact(str(e), url)}")
+        print(f"\n  FAILED: {type(e).__name__}: {redact(str(e), url)}")
         return
 
     print(f"\n  Connected. Server says: {version[:60]}")
@@ -271,14 +254,14 @@ def main() -> None:
     # Checked once, here, rather than letting an unreadable url travel into
     # the alembic subprocess and surface as a traceback from importing
     # app.db, which is where it used to land.
-    from app.dburl import normalize, parsed_url
+    from app.dburl import normalize, parsed_url, redact
 
     try:
         parsed_url(url)
     except RuntimeError as e:
         # Redacted as well as the message being url-free at source, because
         # this one is printed straight to a terminal.
-        print(f"\n{_redact(str(e), url)}")
+        print(f"\n{redact(str(e), url)}")
         sys.exit(1)
     url = normalize(url)
 

@@ -36,11 +36,12 @@ class Settings(BaseSettings):
     # Send the session cookie over HTTPS only. Set SESSION_COOKIE_SECURE=false for
     # local development in a browser that will not keep a Secure cookie on http.
     session_cookie_secure: bool = True
-    # How long a sign-in lasts. Sessions are signed cookies, not rows, so
-    # there is no way to end one early: changing a password leaves anyone
-    # already signed in exactly where they were. Twelve hours covers a
-    # ceremony day and bounds how long that can matter, where the fourteen
-    # day default did not.
+    # How long a sign-in lasts. Twelve hours covers a ceremony day, where
+    # the fourteen day default did not. This used to be the only way to end
+    # a session, because a signed cookie cannot be revoked; the account is
+    # now checked on every request against users.password_version, so
+    # changing a password, changing a role or deleting an account ends that
+    # session on its next request and this is just an upper bound.
     session_max_age_seconds: int = 12 * 60 * 60
 
     # Supabase (optional — uses local storage if not set)
