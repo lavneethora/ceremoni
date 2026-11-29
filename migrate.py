@@ -25,6 +25,9 @@ ACTIONS = {
     "0": ("connect", None,
           "Open a connection with the app's own settings and run SELECT 1."
           " Tests what the deployed app will do, before deploying it"),
+    "b": ("backup", None,
+          "pg_dump this database to a file outside the repository. Do this"
+          " before anything that changes the schema"),
     "1": ("current", ["current", "--verbose"],
           "Which revision this database is at"),
     "2": ("history", ["history", "--indicate-current"],
@@ -66,6 +69,109 @@ def _redact(text: str, url: str) -> str:
         if secret and len(secret) > 3:
             text = text.replace(secret, "***")
     return text
+
+
+def _backup(url: str) -> None:
+    """pg_dump to a file outside the repository.
+
+    Nothing sensitive goes in the command line. pg_dump accepts a
+    connection url as an argument, and an argument is visible in the
+    process list to every other user on the machine, so the host, user,
+    password and database go through the environment and pg_dump is given
+    no url at all.
+
+    The dump holds student names, R numbers, emails and announcement
+    paths, so it is written outside the repository: the repository is
+    public, and a .sql file is exactly the sort of thing a git add -A
+    sweeps up.
+    """
+    import shutil
+    from datetime import datetime
+
+    from sqlalchemy.engine import make_url
+
+    from app.dburl import DEFAULT_CA_FILE, normalize
+
+    pg_dump = shutil.which("pg_dump")
+    if not pg_dump:
+        print("\npg_dump is not installed. brew install libpq, or brew install postgresql")
+        sys.exit(1)
+
+    try:
+        parsed = make_url(normalize(url))
+    except Exception as e:
+        print(f"\nCould not read that url: {type(e).__name__}: {_redact(str(e), url)}")
+        sys.exit(1)
+
+    if parsed.get_backend_name() != "postgresql":
+        print(f"\n{_host_only(url)} is not PostgreSQL. Nothing to dump.")
+        sys.exit(1)
+
+    # Owner only. The default umask would leave the directory 0755 and the
+    # file 0644, and this holds student names, R numbers, emails and
+    # password hashes. makedirs applies the umask to its mode, so the chmod
+    # is what actually settles it, including for a directory that already
+    # exists from an earlier run.
+    out_dir = os.path.join(os.path.expanduser("~"), "ceremoni-backups")
+    os.makedirs(out_dir, mode=0o700, exist_ok=True)
+    os.chmod(out_dir, 0o700)
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    out = os.path.join(out_dir, f"ceremoni-{stamp}.sql")
+    # Created here, 0600, before pg_dump opens it, so there is no moment
+    # where it exists readable by anyone else. O_EXCL also means a name
+    # collision stops rather than overwriting an earlier backup.
+    try:
+        os.close(os.open(out, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:
+        print(f"\n{out} already exists. Not overwriting it.")
+        sys.exit(1)
+
+    env = dict(os.environ)
+    env.update(
+        PGHOST=parsed.host or "",
+        PGPORT=str(parsed.port or 5432),
+        PGUSER=parsed.username or "",
+        PGPASSWORD=parsed.password or "",
+        PGDATABASE=parsed.database or "postgres",
+        # Verified, like every other connection this project makes.
+        PGSSLMODE="verify-full",
+    )
+    if os.path.exists(DEFAULT_CA_FILE):
+        env["PGSSLROOTCERT"] = DEFAULT_CA_FILE
+
+    print(f"\n  from:  {parsed.host}:{parsed.port or 5432}/{parsed.database}")
+    print(f"  to:    {out}")
+    print("  TLS:   verify-full, using certs/supabase-ca.crt")
+    print("\nRunning pg_dump. This reads everything, it changes nothing.")
+
+    result = subprocess.run(
+        [pg_dump, "--no-owner", "--no-privileges", "--file", out],
+        env=env,
+    )
+    if result.returncode != 0:
+        print("\n  pg_dump failed.")
+        print("  If it complains about prepared statements or a transaction")
+        print("  pooler, use the direct connection string instead of the")
+        print("  pooler one: Supabase dashboard, Connect, Direct connection.")
+        if os.path.exists(out):
+            if os.path.getsize(out) == 0:
+                os.remove(out)
+            else:
+                # A half written dump restores into a half populated
+                # database, which is worse than having no backup, because it
+                # looks like one.
+                partial = out + ".partial"
+                os.replace(out, partial)
+                print(f"\n  What it did write is at {partial}.")
+                print("  It is incomplete. Do not restore from it.")
+        sys.exit(result.returncode)
+
+    size = os.path.getsize(out)
+    print(f"\n  Wrote {size:,} bytes to {out}")
+    print("  It contains student names, R numbers and emails. Keep it off the")
+    print("  repository and off anywhere public.")
+    print(f"\n  To restore into an empty database: psql <url> -f {out}")
 
 
 def _test_connection(url: str) -> None:
@@ -160,6 +266,10 @@ def main() -> None:
 
     if name == "connect":
         _test_connection(url)
+        return
+
+    if name == "backup":
+        _backup(url)
         return
 
     if name in WRITES:
