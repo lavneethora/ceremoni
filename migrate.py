@@ -273,7 +273,9 @@ def main() -> None:
     try:
         parsed_url(url)
     except RuntimeError as e:
-        print(f"\n{e}")
+        # Redacted as well as the message being url-free at source, because
+        # this one is printed straight to a terminal.
+        print(f"\n{_redact(str(e), url)}")
         sys.exit(1)
     url = normalize(url)
 
