@@ -83,8 +83,8 @@ async def main() -> None:
                 await db.delete(account)
                 await db.commit()
                 print(f"\n  Deleted {username}.")
-                print("  Anyone signed in as it stays signed in until their")
-                print("  session expires, which is twelve hours at most.")
+                print("  Anyone signed in as it is signed out on their next")
+                print("  request: the account is checked every time now.")
                 await engine.dispose()
                 return
             if choice != "p":
@@ -112,10 +112,15 @@ async def main() -> None:
 
         if account:
             account.password_hash = hash_password(password)
+            # Ends every session that signed in with the old password. A
+            # session carries the version it signed in with, so raising this
+            # makes the ones already out there stop matching.
+            account.password_version += 1
             await db.commit()
             # Whoever forgot the password has usually been guessing at it, and
             # the throttle does not know the password changed.
             print(f"\n  New password set for {username}.")
+            print("  Anyone signed in as it is signed out on their next request.")
             print("  If sign-in was being refused, that was the fifteen minute")
             print("  lockout from wrong guesses. It clears on its own, or")
             print("  immediately if the server restarts.")
