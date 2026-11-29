@@ -45,8 +45,65 @@ target_metadata = Base.metadata
 
 
 # A database reached over the internet gets a verified TLS connection. Only
-# these are allowed to go without one.
-LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", ""}
+# these are allowed to go without one. An empty host is deliberately not
+# among them: it means the url could not be parsed, and treating that as
+# local would hand an unreadable url the one path that skips TLS.
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# Supabase's pooler presents a certificate signed by Supabase's own CA,
+# which is in no system trust store, so verification needs their CA file.
+# It is a public certificate, not a secret, and belongs in the repo.
+# Download it from the Supabase dashboard: Project Settings, Database,
+# SSL Configuration.
+DEFAULT_CA_FILE = os.path.join(os.path.dirname(HERE), "certs", "supabase-ca.crt")
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """A verifying TLS context, using Supabase's CA when it is available."""
+    if os.environ.get("DATABASE_SSL_NO_VERIFY") == "1":
+        # A deliberate, visible escape hatch. Not the default, and not
+        # something a url can ask for on its own.
+        print(
+            "WARNING: DATABASE_SSL_NO_VERIFY=1, so the server certificate is"
+            " not being checked. The connection is encrypted but offers no"
+            " protection against a machine in the middle. Use this only to"
+            " get unstuck, never routinely."
+        )
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        return context
+
+    context = ssl.create_default_context()
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+
+    ca_file = os.environ.get("DATABASE_CA_FILE") or (
+        DEFAULT_CA_FILE if os.path.exists(DEFAULT_CA_FILE) else None
+    )
+    if ca_file:
+        # Added to the system CAs, not substituted for them. Passing cafile
+        # to create_default_context replaces the default store entirely, so
+        # trusting Supabase's CA would stop every ordinary certificate from
+        # verifying, and this tool can be pointed at any database.
+        context.load_verify_locations(cafile=ca_file)
+    return context
+
+
+CERT_HELP = """
+The server's certificate could not be verified.
+
+Supabase's pooler uses Supabase's own certificate authority, which is not in
+any system trust store, so the CA file is needed:
+
+  1. Supabase dashboard, Project Settings, Database, SSL Configuration
+  2. Download certificate
+  3. Save it as certs/supabase-ca.crt in this repository
+
+Then run this again. To get unstuck without it, DATABASE_SSL_NO_VERIFY=1
+encrypts without verifying, which is what this used to do and is worse.
+"""
 
 
 def _raw_url() -> str:
@@ -90,6 +147,12 @@ def _connect_args() -> dict:
     params = dict(parse_qsl(urlsplit(raw).query))
     sslmode = params.get("sslmode", "").lower()
 
+    if not host:
+        raise RuntimeError(
+            "DATABASE_URL has no host that could be parsed, so there is no way"
+            " to tell whether TLS is needed. Refusing rather than guessing."
+        )
+
     if host in LOCAL_HOSTS:
         return {}
 
@@ -99,17 +162,7 @@ def _connect_args() -> dict:
             " local. Refusing to send credentials and student data in the clear."
         )
 
-    # Always verified, whatever sslmode said, with no way to turn it off
-    # from the url. sslmode=require asks for encryption as a minimum, not
-    # for verification to be skipped, and Supabase's own copyable strings
-    # carry it, so treating it as "do not verify" would quietly disable
-    # this for the one database it exists to protect. A verified
-    # connection satisfies require; the reverse is not true.
-    context = ssl.create_default_context()
-    context.check_hostname = True
-    context.verify_mode = ssl.CERT_REQUIRED
-
-    args: dict = {"ssl": context}
+    args: dict = {"ssl": _ssl_context()}
     # Transaction pooling does not support prepared statements, so asyncpg's
     # statement cache has to be off. Keyed off the host and the explicit
     # flag rather than the whole url.
@@ -162,7 +215,12 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
-    asyncio.run(run_async_migrations())
+    try:
+        asyncio.run(run_async_migrations())
+    except ssl.SSLCertVerificationError as e:
+        # Otherwise this arrives as sixty frames of driver internals with
+        # the one actionable line buried at the bottom.
+        raise SystemExit(f"{e}\n{CERT_HELP}")
 
 
 if context.is_offline_mode():
