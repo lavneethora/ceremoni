@@ -30,7 +30,6 @@ from app.models import (  # noqa: E402,F401  imported so every table is register
     Recording,
     SessionCollege,
     SessionEntry,
-    SessionState,
     Student,
     User,
 )

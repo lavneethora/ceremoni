@@ -37,12 +37,3 @@ class SessionEntry(Base):
 
     session: Mapped["CeremonySession"] = relationship()
     student: Mapped["Student"] = relationship()
-
-
-class SessionState(Base):
-    __tablename__ = "session_state"
-
-    session_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("ceremony_sessions.id", ondelete="CASCADE"), primary_key=True
-    )
-    checkin_open: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
