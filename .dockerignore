@@ -1,0 +1,59 @@
+# What must not go into the image.
+#
+# .gitignore does nothing here. Docker's build context is the directory
+# you build from, so a local `docker build .` would copy everything in it,
+# ignored or not, straight into the image.
+#
+# Deploying from Render is already safe, because it builds from a git
+# clone and so only sees committed files. This is for building by hand.
+
+# Secrets. The whole point.
+.env
+.env.*
+!.env.example
+
+# Real students' voices, named after them.
+OriginalRecordings/
+*.m4a
+*.mp3
+*.wav
+*.ogg
+*.webm
+
+# Production dumps: names, R numbers, emails, password hashes.
+ceremoni-backups/
+*.sql
+*.sql.partial
+*.csv
+
+# Tools that take a production connection string and delete rows and
+# files. Nothing on a deployed instance should be able to run them.
+local_scripts/
+
+# Local database and local storage backend.
+*.db
+*.db-journal
+storage/
+ceremony_audio/
+
+# Nothing the running app needs.
+.git/
+.github/
+.gitignore
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+.DS_Store
+.claude/
+README.md
+LICENSE
+
+# Kept deliberately, listed so it is clear they are not oversights:
+#   certs/        the Supabase CA, needed to verify the database connection
+#   alembic/      migrations, so the image can be used to inspect them
+#   ceremony.yaml the ceremony configuration, read at startup
+#   manage_users.py, migrate.py, run.py
+#                 local tools. Harmless in the image, and keeping them
+#                 means the image matches the repository.

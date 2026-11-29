@@ -23,6 +23,7 @@ OriginalRecordings/
 # covered.
 ceremoni-backups/
 *.sql
+*.sql.partial
 
 # Local-only maintenance scripts. They take the production connection
 # string as a prompt and delete rows and files by hand, so they have no
