@@ -265,6 +265,18 @@ def main() -> None:
             return
         print(f"Database: {_host_only(url)}")
 
+    # Checked once, here, rather than letting an unreadable url travel into
+    # the alembic subprocess and surface as a traceback from importing
+    # app.db, which is where it used to land.
+    from app.dburl import normalize, parsed_url
+
+    try:
+        parsed_url(url)
+    except RuntimeError as e:
+        print(f"\n{e}")
+        sys.exit(1)
+    url = normalize(url)
+
     print()
     for key, (name, _, blurb) in ACTIONS.items():
         print(f"  {key}. {name:10} {blurb}")
