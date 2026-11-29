@@ -1,8 +1,6 @@
 .env
 .env.example
 *.db
-storage/
-ceremony_audio/
 __pycache__/
 *.pyc
 .venv/
@@ -10,6 +8,21 @@ dist/
 *.egg-info/
 .DS_Store
 *.csv
+
+# Students' voice recordings, named after the people who made them. The
+# most identifying thing in the project and this repository is public, so
+# the folder is ignored and so is any audio file anywhere.
+OriginalRecordings/
+*.m4a
+*.mp3
+*.wav
+
+# Database dumps. They hold student names, R numbers, emails and password
+# hashes, and this repository is public. The folder is ignored and so is
+# any .sql anywhere, so a dump written somewhere else by mistake is still
+# covered.
+ceremoni-backups/
+*.sql
 
 # Local-only maintenance scripts. They take the production connection
 # string as a prompt and delete rows and files by hand, so they have no

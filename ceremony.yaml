@@ -55,7 +55,7 @@ events:
           key: form1
           workbook: "Ceremoni - Graduation Name Pronunciation.xlsx"
           folder: "Ceremoni - Graduation Name Pronunciation"
-  
+
   # Kept as a worked example of the other shape a session can take: no
   # roster, membership decided by college, announced in college order.
   # Nothing uses it today. active: false keeps it out of the session

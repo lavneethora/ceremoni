@@ -83,10 +83,10 @@ def _backup(url: str) -> None:
     password and database go through the environment and pg_dump is given
     no url at all.
 
-    The dump holds student names, R numbers, emails and announcement
-    paths, so it is written outside the repository: the repository is
-    public, and a .sql file is exactly the sort of thing a git add -A
-    sweeps up.
+    The dump holds student names, R numbers, emails, announcement paths
+    and password hashes. It is written to ceremoni-backups/ inside the
+    project, which .gitignore covers, as it does any .sql anywhere, so a
+    dump cannot be swept into a public repository by a git add -A.
     """
     import shutil
     from datetime import datetime
@@ -115,7 +115,7 @@ def _backup(url: str) -> None:
     # password hashes. makedirs applies the umask to its mode, so the chmod
     # is what actually settles it, including for a directory that already
     # exists from an earlier run.
-    out_dir = os.path.join(os.path.expanduser("~"), "ceremoni-backups")
+    out_dir = os.path.join(HERE, "ceremoni-backups")
     os.makedirs(out_dir, mode=0o700, exist_ok=True)
     os.chmod(out_dir, 0o700)
 
