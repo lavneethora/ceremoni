@@ -9,6 +9,7 @@ app itself. Pass it for one command with:
 """
 
 import asyncio
+import hashlib
 import os
 import ssl
 import sys
@@ -59,29 +60,54 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_CA_FILE = os.path.join(os.path.dirname(HERE), "certs", "supabase-ca.crt")
 
 
-def _ssl_context() -> ssl.SSLContext:
-    """A verifying TLS context, using Supabase's CA when it is available."""
-    if os.environ.get("DATABASE_SSL_NO_VERIFY") == "1":
-        # A deliberate, visible escape hatch. Not the default, and not
-        # something a url can ask for on its own.
-        print(
-            "WARNING: DATABASE_SSL_NO_VERIFY=1, so the server certificate is"
-            " not being checked. The connection is encrypted but offers no"
-            " protection against a machine in the middle. Use this only to"
-            " get unstuck, never routinely."
-        )
-        context = ssl.create_default_context()
-        context.check_hostname = False
-        context.verify_mode = ssl.CERT_NONE
-        return context
+# certs/supabase-ca.crt, the Supabase Root 2021 CA. Pinned so that a swapped
+# file is noticed rather than trusted: adding a CA is adding something whose
+# certificates we will believe, and a bad merge is enough to change a file.
+EXPECTED_CA_SHA256 = "700723581420dd1ac98fd7e9ac529f0ef210eadcaf87fc868a3ad7d114c2f3b7"
 
+
+def _ca_file() -> str | None:
+    """The extra CA to trust, or None.
+
+    DATABASE_CA_FILE is the operator saying which CA to use and is taken at
+    its word; anyone able to set it could set DATABASE_URL instead and point
+    this at their own database, so checking it would protect nothing. The
+    file committed to the repository is checked, because nobody chose it
+    deliberately at the point of use.
+    """
+    explicit = os.environ.get("DATABASE_CA_FILE")
+    if explicit:
+        return explicit
+    if not os.path.exists(DEFAULT_CA_FILE):
+        return None
+
+    with open(DEFAULT_CA_FILE, "rb") as fh:
+        digest = hashlib.sha256(fh.read()).hexdigest()
+    if digest != EXPECTED_CA_SHA256:
+        raise RuntimeError(
+            f"{DEFAULT_CA_FILE} is not the certificate this expects.\n"
+            f"  expected sha256 {EXPECTED_CA_SHA256}\n"
+            f"  found    sha256 {digest}\n"
+            "Refusing to trust it. If Supabase rotated their CA, download the"
+            " new one and update EXPECTED_CA_SHA256 in alembic/env.py."
+        )
+    return DEFAULT_CA_FILE
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """A verifying TLS context, using Supabase's CA when it is available.
+
+    There is no way to turn verification off. An escape hatch lived here
+    briefly, for the case where the certificate could not be obtained, and
+    it is gone: the CA file is in the repository, so the case it existed
+    for cannot arise, and an encrypt-without-verifying option is the first
+    thing anyone reaches for when a handshake fails.
+    """
     context = ssl.create_default_context()
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
 
-    ca_file = os.environ.get("DATABASE_CA_FILE") or (
-        DEFAULT_CA_FILE if os.path.exists(DEFAULT_CA_FILE) else None
-    )
+    ca_file = _ca_file()
     if ca_file:
         # Added to the system CAs, not substituted for them. Passing cafile
         # to create_default_context replaces the default store entirely, so
@@ -101,8 +127,8 @@ any system trust store, so the CA file is needed:
   2. Download certificate
   3. Save it as certs/supabase-ca.crt in this repository
 
-Then run this again. To get unstuck without it, DATABASE_SSL_NO_VERIFY=1
-encrypts without verifying, which is what this used to do and is worse.
+Then run this again. If you keep the file somewhere else, point
+DATABASE_CA_FILE at it.
 """
 
 
