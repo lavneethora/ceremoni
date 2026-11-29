@@ -2,13 +2,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.orm import DeclarativeBase
 
 from app.config import settings
+from app.dburl import connect_args, normalize
 
-# Supabase pooler needs SSL and prepared statement cache disabled
-connect_args = {}
-if "supabase" in settings.database_url or "pooler" in settings.database_url:
-    connect_args = {"ssl": "require", "statement_cache_size": 0}
-
-engine = create_async_engine(settings.database_url, echo=False, connect_args=connect_args)
+# Verified TLS for anything not local, and the pooler's statement cache off.
+# app/dburl.py has the reasoning and is the only copy of it, because this
+# logic lived here and in alembic/env.py and both said ssl="require", which
+# encrypts without checking who is on the other end.
+engine = create_async_engine(
+    normalize(settings.database_url),
+    echo=False,
+    connect_args=connect_args(settings.database_url),
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
