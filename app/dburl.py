@@ -81,8 +81,11 @@ def parsed_url(url: str):
             )
         elif "://" not in cleaned:
             hint = "\nThere is no scheme in it. It should start with postgresql://"
+        # The parser's own message is not repeated. It does not contain the
+        # url today, but it is not ours, and a url in an error reaches a
+        # terminal and from there a pasted bug report, password and all.
         raise RuntimeError(
-            f"That is not a url this can read.\n  {type(e).__name__}: {e}{hint}"
+            f"That is not a url this can read ({type(e).__name__}).{hint}"
         ) from None
 
 
