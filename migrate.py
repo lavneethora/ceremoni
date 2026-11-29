@@ -25,9 +25,6 @@ ACTIONS = {
     "0": ("connect", None,
           "Open a connection with the app's own settings and run SELECT 1."
           " Tests what the deployed app will do, before deploying it"),
-    "b": ("backup", None,
-          "pg_dump this database to a file outside the repository. Do this"
-          " before anything that changes the schema"),
     "1": ("current", ["current", "--verbose"],
           "Which revision this database is at"),
     "2": ("history", ["history", "--indicate-current"],
@@ -45,6 +42,12 @@ ACTIONS = {
           " option 4 to apply everything since"),
     "6": ("downgrade", ["downgrade", "-1"],
           "Undo the most recent migration. THIS CHANGES THE SCHEMA"),
+    # Appended rather than slotted in next to the schema changes, so that
+    # 4 and 6 keep the numbers they have had. Those are the two that change
+    # the schema and are the worst ones to mistype.
+    "7": ("backup", None,
+          "pg_dump this database to a file outside the repository. Do this"
+          " before anything that changes the schema"),
 }
 
 WRITES = {"upgrade", "stamp", "downgrade"}
@@ -90,7 +93,7 @@ def _backup(url: str) -> None:
 
     from sqlalchemy.engine import make_url
 
-    from app.dburl import DEFAULT_CA_FILE, normalize
+    from app.dburl import ca_file, normalize
 
     pg_dump = shutil.which("pg_dump")
     if not pg_dump:
@@ -137,8 +140,17 @@ def _backup(url: str) -> None:
         # Verified, like every other connection this project makes.
         PGSSLMODE="verify-full",
     )
-    if os.path.exists(DEFAULT_CA_FILE):
-        env["PGSSLROOTCERT"] = DEFAULT_CA_FILE
+    # ca_file(), not the path directly: that is what checks the committed
+    # certificate against its sha256 and honours DATABASE_CA_FILE. Reaching
+    # past it would have left the backup trusting a certificate every other
+    # connection in the project refuses.
+    try:
+        extra_ca = ca_file()
+    except RuntimeError as e:
+        print(f"\n{e}")
+        sys.exit(1)
+    if extra_ca:
+        env["PGSSLROOTCERT"] = extra_ca
 
     print(f"\n  from:  {parsed.host}:{parsed.port or 5432}/{parsed.database}")
     print(f"  to:    {out}")
