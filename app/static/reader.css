@@ -346,6 +346,16 @@
     display: block;
 }
 
+/* Mirrored, so holding a card up to a laptop's own camera behaves like a
+   mirror rather than reversing every movement. Display only: both decode
+   paths read the video element itself, and a CSS transform does not reach
+   what BarcodeDetector or drawImage see, so the QR is still the right way
+   round to the scanner. Added only for a camera facing the operator; a
+   real rear camera is already the right way round. */
+.reader-scan-video video.mirrored {
+    transform: scaleX(-1);
+}
+
 /* A target to aim the card at, so the announcer is not guessing */
 .reader-scan-reticle {
     position: absolute;

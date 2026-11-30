@@ -88,9 +88,12 @@
         <audio id="reader-audio" preload="auto"></audio>
     </main>
 
-    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"
-            integrity="sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"
-            crossorigin="anonymous"></script>
+    <!-- Served by us, not a CDN. Safari has no BarcodeDetector, so on an
+         iPhone or iPad this is the only decoder there is, and fetching it
+         across the venue's network at the moment a ceremony starts is a
+         way for scanning to fail silently. No integrity attribute now:
+         it is same-origin, served by the connection that served the page. -->
+    <script src="/static/jsqr.js?v={{ static_version }}"></script>
     <script src="/static/reader.js?v={{ static_version }}"></script>
 </body>
 </html>

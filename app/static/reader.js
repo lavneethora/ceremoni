@@ -385,6 +385,13 @@ async function startScanning() {
     }
 
     scanVideo.srcObject = stream;
+    // environment is a request, not a promise: a laptop has no rear camera
+    // and hands back the one pointing at whoever is holding the card. Mirror
+    // that one, because an unmirrored view of yourself reverses every
+    // movement and makes lining a card up oddly hard. Leave a camera that
+    // really is facing away alone.
+    const facing = stream.getVideoTracks()[0]?.getSettings().facingMode;
+    scanVideo.classList.toggle('mirrored', facing !== 'environment');
     await scanVideo.play().catch(() => {});
 
     if ('BarcodeDetector' in window) {
@@ -400,11 +407,49 @@ async function startScanning() {
     scanNotice.hidden = true;
     renderRecent();
     scanTimer = setInterval(tick, 250);
+    keepScreenAwake();
 }
+
+// A phone or tablet dims and locks on its own timer, which stops the
+// camera partway through a ceremony. Asked for while scanning and given
+// back when it stops, so the battery is not held hostage afterwards.
+//
+// The browser drops the lock whenever the page is hidden, so switching
+// apps once would silently end it. Hence re-asking when the page comes
+// back, but only while still scanning.
+let wakeLock = null;
+
+async function keepScreenAwake() {
+    if (!('wakeLock' in navigator) || wakeLock) return;
+    try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        // Cleared by the browser on hide, so forget it rather than hold a
+        // released lock and refuse to ask again.
+        wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch (e) {
+        // Unsupported, or refused on a battery saver. Scanning is unaffected.
+        console.warn('screen wake lock unavailable', e);
+    }
+}
+
+async function releaseScreen() {
+    try {
+        await wakeLock?.release();
+    } catch (e) {
+        // Already gone.
+    }
+    wakeLock = null;
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && scanTimer) keepScreenAwake();
+});
+
 
 function stopScanning() {
     clearInterval(scanTimer);
     scanTimer = null;
+    releaseScreen();
     if (stream) {
         for (const track of stream.getTracks()) track.stop();
         stream = null;
