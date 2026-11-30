@@ -399,7 +399,7 @@ syncBtn.addEventListener('click', async () => {
 
 resetBtn.addEventListener('click', async () => {
     if (!currentSessionId) return;
-    if (!confirm('Reset all played states for this session?')) return;
+    if (!confirm('Start this session over? Everyone becomes unannounced and the announce order is cleared, so the next scan is number 1.')) return;
 
     await fetch('/admin/api/ceremony/reset?session_id=' + currentSessionId, {method: 'POST'});
     await loadStudents();

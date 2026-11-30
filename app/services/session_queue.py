@@ -155,11 +155,24 @@ async def set_played(db: AsyncSession, session_id: str | None, student_id: str, 
     return student
 
 
-async def reset_played(db: AsyncSession, session_id: str) -> None:
+async def reset_session(db: AsyncSession, session_id: str) -> None:
+    """Put a session back to before anyone was announced.
+
+    Clears the announce order as well as the played flag. Scanning a card
+    keeps whatever number that student already has, so leaving the numbers
+    behind means a second run hands everyone their first run's position and
+    the order read out is the order of the rehearsal, not of the day. The
+    check-in time goes for the same reason.
+
+    Clearing the order was what clear_seating did, and it went with the
+    seating feature; nothing did it afterwards.
+    """
     mode = get_session_mode(session_id)
     if mode.uses_entries:
         await db.execute(
-            update(SessionEntry).where(SessionEntry.session_id == session_id).values(played=False)
+            update(SessionEntry)
+            .where(SessionEntry.session_id == session_id)
+            .values(played=False, announce_order=None, checked_in_at=None)
         )
     else:
         college_order = await _college_order(db, session_id)

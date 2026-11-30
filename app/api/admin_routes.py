@@ -44,7 +44,7 @@ from app.services.announce_order import (
     AnnounceOrderConflict,
     assign_announce_order,
 )
-from app.services.session_queue import get_session_mode, load_session_rows, reset_played, set_played
+from app.services.session_queue import get_session_mode, load_session_rows, reset_session, set_played
 
 router = APIRouter(prefix="/admin")
 
@@ -387,7 +387,7 @@ async def reset_ceremony(
     session: AsyncSession = Depends(get_session),
 ):
     require_admin(request)
-    await reset_played(session, session_id)
+    await reset_session(session, session_id)
     return {"status": "reset"}
 
 
