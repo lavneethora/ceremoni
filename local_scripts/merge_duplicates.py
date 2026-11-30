@@ -72,7 +72,10 @@ async def main() -> None:
     engine = create_async_engine(
         normalize(url), connect_args=connect_args(url), hide_parameters=True
     )
-    Session = async_sessionmaker(engine)
+    # expire_on_commit=False, as app/db.py has: otherwise reading any
+    # attribute after a commit reloads the row, and a lazy load there
+    # is IO where asyncio cannot do it, which raises MissingGreenlet.
+    Session = async_sessionmaker(engine, expire_on_commit=False)
 
     try:
         async with Session() as db:

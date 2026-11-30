@@ -54,7 +54,10 @@ async def main() -> None:
     engine = create_async_engine(
         normalize(url), connect_args=connect_args(url), hide_parameters=True
     )
-    Session = async_sessionmaker(engine)
+    # expire_on_commit=False, as app/db.py has: otherwise reading any
+    # attribute after a commit reloads the row, and a lazy load there
+    # is IO where asyncio cannot do it, which raises MissingGreenlet.
+    Session = async_sessionmaker(engine, expire_on_commit=False)
 
     from app.db import Base
 
@@ -102,9 +105,11 @@ async def main() -> None:
                 # Only the display name, so nobody is signed out for it.
                 name = input(f"  shown as [{shown}]: ").strip()
                 account.display_name = name or None
+                # Read before the commit, not after, so the message does not
+                # depend on the row still being loaded.
+                now_shown = account.display_name or username
                 await db.commit()
-                print(f"\n  {username} is now shown as "
-                      f"{account.display_name or account.username!r}.")
+                print(f"\n  {username} is now shown as {now_shown!r}.")
                 await engine.dispose()
                 return
             if choice != "p":
