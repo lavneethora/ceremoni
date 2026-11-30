@@ -172,7 +172,7 @@ async def login_local(
         # new row would start at version 1 with the same role, so a session
         # held by an idle browser would start matching a different account
         # that happens to share the name. An id cannot be recreated.
-        "name": account.username,
+        "name": account.display_name or account.username,
         "uid": account.id,
         "role": account.role,
         "kind": "local",

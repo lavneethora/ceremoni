@@ -78,8 +78,10 @@ async def main() -> None:
 
         role = account.role if account else None
         if account:
-            print(f"  '{username}' exists as {account.role}.")
+            shown = account.display_name or account.username
+            print(f"  '{username}' exists as {account.role}, shown as {shown!r}.")
             print("    p  give it a new password")
+            print("    n  change the name shown on screen")
             print("    d  delete it")
             choice = input("  choose [p]: ").strip().lower() or "p"
             if choice == "d":
@@ -96,6 +98,15 @@ async def main() -> None:
                 print("  request: the account is checked every time now.")
                 await engine.dispose()
                 return
+            if choice == "n":
+                # Only the display name, so nobody is signed out for it.
+                name = input(f"  shown as [{shown}]: ").strip()
+                account.display_name = name or None
+                await db.commit()
+                print(f"\n  {username} is now shown as "
+                      f"{account.display_name or account.username!r}.")
+                await engine.dispose()
+                return
             if choice != "p":
                 print("  Nothing changed.")
                 await engine.dispose()
@@ -108,6 +119,9 @@ async def main() -> None:
                 print(f"  '{role}' is not a role. Nothing changed.")
                 await engine.dispose()
                 return
+            # The username is a login. This is what goes in the corner of
+            # the page, so it can be "Texas Tech Honors College".
+            display_name = input(f"  shown on screen [{username}]: ").strip() or None
 
         password = getpass.getpass("  password (hidden): ")
         if len(password) < 12:
@@ -134,7 +148,12 @@ async def main() -> None:
             print("  lockout from wrong guesses. It clears on its own, or")
             print("  immediately if the server restarts.")
         else:
-            db.add(User(username=username, password_hash=hash_password(password), role=role))
+            db.add(User(
+                username=username,
+                password_hash=hash_password(password),
+                role=role,
+                display_name=display_name,
+            ))
             await db.commit()
             print(f"\n  Created {username} as {role}.")
 

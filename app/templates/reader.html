@@ -14,7 +14,12 @@
         <h1>ceremoni <span class="reader-tag">reader</span></h1>
         <div class="header-right">
             <span class="user-name">{{ user.name }}</span>
+            {# A reader gets 403 on the dashboard, so offering it to them is
+               a dead end on the one machine that must not need fiddling with
+               mid-ceremony. #}
+            {% if user.role != 'reader' %}
             <a href="/admin/dashboard" class="btn btn-small">Dashboard</a>
+            {% endif %}
             <a href="/admin/logout" class="btn btn-small">Logout</a>
         </div>
     </header>

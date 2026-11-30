@@ -380,6 +380,42 @@ select:focus {
     margin-bottom: 6px;
 }
 
+/* The reveal sits inside the field's box rather than beside it, so the
+   form keeps its single column and nothing shifts when the label changes
+   between Show and Hide. */
+.login-password {
+    position: relative;
+    display: flex;
+}
+
+.login-password .login-input {
+    flex: 1;
+    padding-right: 54px;
+}
+
+.login-reveal {
+    position: absolute;
+    right: 1px;
+    top: 1px;
+    bottom: 7px;
+    width: 48px;
+    border: none;
+    background: none;
+    font-family: inherit;
+    font-size: 12px;
+    color: #6b6b6b;
+    cursor: pointer;
+}
+
+.login-reveal:hover {
+    color: #1a1a1a;
+}
+
+.login-reveal:focus-visible {
+    outline: 2px solid #1a1a1a;
+    outline-offset: -2px;
+}
+
 .login-input:focus {
     outline: none;
     border-color: #1a1a1a;

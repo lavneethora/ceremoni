@@ -24,8 +24,16 @@
                    autocapitalize="none" autocorrect="off" required autofocus>
 
             <label class="login-label" for="password">Password</label>
-            <input class="login-input" id="password" name="password" type="password"
-                   autocomplete="current-password" required>
+            <div class="login-password">
+                <input class="login-input" id="password" name="password" type="password"
+                       autocomplete="current-password" required>
+                <!-- type="button" so it cannot submit the form, and
+                     aria-pressed so a screen reader says which state it is
+                     in rather than just naming the button. -->
+                <button class="login-reveal" type="button" id="reveal"
+                        aria-controls="password" aria-pressed="false"
+                        aria-label="Show password" title="Show password">Show</button>
+            </div>
 
             <button class="btn btn-primary" type="submit">Sign in</button>
         </form>
@@ -33,5 +41,23 @@
         <p class="login-divider">or</p>
         <a href="/admin/login" class="btn">Sign in with Microsoft</a>
     </div>
+    <script>
+        // Nothing is remembered between page loads: the field starts hidden
+        // every time, so walking away from a revealed password is not a way
+        // to leave it on screen.
+        const field = document.getElementById('password');
+        const reveal = document.getElementById('reveal');
+        reveal.addEventListener('click', () => {
+            const shown = field.type === 'text';
+            field.type = shown ? 'password' : 'text';
+            reveal.textContent = shown ? 'Show' : 'Hide';
+            reveal.setAttribute('aria-pressed', String(!shown));
+            const label = shown ? 'Show password' : 'Hide password';
+            reveal.setAttribute('aria-label', label);
+            reveal.title = label;
+            // Back to where they were typing.
+            field.focus();
+        });
+    </script>
 </body>
 </html>

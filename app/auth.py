@@ -99,6 +99,25 @@ def take_flow(state: str) -> dict | None:
     return record
 
 
+def short_name(given: str, surname: str, display: str) -> str:
+    """A name to put in the corner of the page, not a legal name.
+
+    A university directory gives "Hora, Lavneet Singh Pritpal Singh",
+    which is correct and unreadable at a glance. Graph returns givenName
+    and surname separately, so prefer those and take the first given name.
+    Falling back to splitting the display name on its comma covers a
+    directory that fills in neither.
+    """
+    given, surname, display = (given or "").strip(), (surname or "").strip(), (display or "").strip()
+    if given and surname:
+        return f"{given.split()[0]} {surname}"
+    if "," in display:
+        last, _, rest = display.partition(",")
+        first = rest.split()[0] if rest.split() else ""
+        return f"{first} {last.strip()}".strip()
+    return display
+
+
 async def handle_callback(request: Request, record: dict) -> dict:
     """Finish an admin sign-in."""
     app = _get_msal_app()
@@ -125,7 +144,11 @@ async def handle_callback(request: Request, record: dict) -> dict:
 
     return {
         "email": email,
-        "name": user_info.get("displayName", ""),
+        "name": short_name(
+            user_info.get("givenName", ""),
+            user_info.get("surname", ""),
+            user_info.get("displayName", ""),
+        ),
         "role": ROLE_ADMIN,
         "token_id": _store_admin_token(result["access_token"], int(result.get("expires_in", 3600))),
     }

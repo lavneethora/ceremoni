@@ -30,6 +30,10 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     password_hash: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(String(16), nullable=False, default=ROLE_READER)
+    # What to show in the corner of the page. The username is a login, not
+    # a name: "ttuhonorscollege" is the right thing to type and the wrong
+    # thing to read. Falls back to the username when unset.
+    display_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Bumped whenever the password changes. A signed-in browser carries the
     # version it signed in with, so raising this ends every session that
     # account already had. Without it, deleting an account or changing a
