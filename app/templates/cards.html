@@ -14,8 +14,16 @@
         <select id="session-select">
             <option value="">Select session</option>
         </select>
-        <button id="print-btn" class="btn" type="button">Print</button>
+        <button id="print-btn" class="btn" type="button">Print ticked</button>
+        <span class="sheet-picks">
+            <button id="pick-new" class="btn btn-small" type="button">New</button>
+            <button id="pick-scannable" class="btn btn-small" type="button">Scannable</button>
+            <button id="pick-all" class="btn btn-small" type="button">All</button>
+            <button id="pick-none" class="btn btn-small" type="button">None</button>
+        </span>
         <span id="sheet-status" class="sheet-status"></span>
+        <button id="undo-print" class="btn btn-small" type="button" hidden>That did not print</button>
+        <button id="forget-print" class="btn btn-small" type="button" hidden>Forget printed</button>
         <a href="/admin/dashboard" class="btn btn-small sheet-back">Dashboard</a>
     </div>
 
