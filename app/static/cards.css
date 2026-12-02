@@ -113,3 +113,70 @@ body {
         border-color: #999;
     }
 }
+
+/* Choosing which cards to print.
+   Cards are printed in batches on the day, as students finish processing,
+   so the sheet has to be able to leave out the ones already handed off
+   rather than reprinting all sixty every time. */
+
+.sheet-picks {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.sheet-picks .btn-small {
+    padding: 4px 10px;
+}
+
+.student-card-print {
+    position: relative;
+    cursor: pointer;
+    /* The whole card is the label for its tick box, so a click anywhere on
+       it toggles. Without this, clicking twice selects the name text. */
+    user-select: none;
+}
+
+.card-pick {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    width: 16px;
+    height: 16px;
+    margin: 0;
+}
+
+.printed-note {
+    position: absolute;
+    top: 9px;
+    right: 8px;
+    font-size: 10px;
+    color: #6b6b6b;
+}
+
+/* Border colour only, so a no-audio card keeps its dashed edge and stays
+   distinguishable from a scannable one while it is ticked. */
+.student-card-print.is-picked {
+    border-color: #4a90d9;
+    box-shadow: 0 0 0 1px #4a90d9;
+}
+
+.student-card-print:not(.is-picked) {
+    opacity: 0.45;
+}
+
+@media print {
+    /* The one rule that makes a batch possible. An unticked card is removed
+       from the grid rather than hidden in place, so the ticked ones close up
+       and a batch of seven is one page, not seven mostly empty ones. */
+    .student-card-print:not(.is-picked) {
+        display: none;
+    }
+
+    /* More specific than the .is-picked border above, which would otherwise
+       print every ticked card in blue. */
+    .student-card-print.is-picked {
+        border-color: #999;
+        box-shadow: none;
+    }
+}
