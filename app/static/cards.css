@@ -95,6 +95,13 @@ body {
     margin-top: 4px;
 }
 
+/* Our own page margin rather than the browser's default, so the grid below
+   is laid out against a printable area we know: 7.7 by 10.2 inches. */
+@page {
+    size: letter portrait;
+    margin: 0.4in;
+}
+
 @media print {
     .no-print {
         display: none;
@@ -104,13 +111,59 @@ body {
         background: #fff;
     }
 
+    /* Six to a page, two across and three down. Pinned rather than left to
+       auto-fill, which fitted nine small cards and gave every QR a third of
+       the width it could have had. Size is the whole point of the QR: it is
+       read off a card held at arm's length under stage lighting.
+       Three rows of 3.15in and two gaps come to 9.75in. That leaves room to
+       spare inside the 10.2in this page margin gives, so three rows still
+       fit if someone widens the margins in the print dialog, while four
+       rows cannot fit even with the margins set to nothing. Six a page
+       either way. */
     .card-grid {
+        grid-template-columns: repeat(2, 1fr);
+        grid-auto-rows: 3.15in;
+        gap: 0.15in;
         padding: 0;
-        gap: 10px;
     }
 
     .student-card-print {
+        height: 100%;
         border-color: #999;
+        /* Tighter than on screen, and deliberately so. Every bit of height
+           the name block gives up goes to the QR, which is the part that has
+           to be read by a camera rather than a person. */
+        gap: 4px;
+        padding: 10px 12px 12px;
+    }
+
+    .student-card-print .name {
+        font-size: 15px;
+    }
+
+    .student-card-print .meta {
+        font-size: 10px;
+    }
+
+    .student-card-print .honors {
+        font-size: 10px;
+        padding: 1px 6px;
+    }
+
+    /* The QR takes whatever height the name and major leave and stays
+       square, so a short name gives a bigger code rather than empty space. */
+    .student-card-print .qr {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        justify-content: center;
+        padding: 0.06in;
+    }
+
+    .student-card-print .qr svg {
+        height: 100%;
+        width: auto;
+        max-width: 100%;
     }
 }
 
