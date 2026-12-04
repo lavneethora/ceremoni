@@ -4,11 +4,14 @@ Honors College's roster gave for them.
     python local_scripts/check_majors.py
 
 Reads and prints, nothing else. The two values live in different places:
-Student.major is what the student typed, SessionEntry.major is what the
-roster said, and the announcement uses the roster value when there is one
-(effective_major in app/services/announcements.py). So a disagreement is
+Student.major is what the student typed, SessionEntry.major and major_2 are
+what the roster said, and the announcement uses the roster's whenever it has
+any (effective_major in app/services/announcements.py). So a disagreement is
 silent: the clip says the roster's major and nobody finds out the student
 wrote something else.
+
+A double major on the roster is compared as the one phrase the announcement
+will actually say, "X and Y".
 
 Only exact disagreements are worth a human's time, so answers that differ
 in ways that do not matter are sorted out of the way rather than listed:
@@ -128,6 +131,7 @@ async def main() -> None:
                         Student.typed_name,
                         Student.r_number,
                         SessionEntry.major,
+                        SessionEntry.major_2,
                         Student.major,
                     )
                     .join(SessionEntry, SessionEntry.student_id == Student.id)
@@ -145,9 +149,13 @@ async def main() -> None:
         print("\nNo students on any roster. Import one first.")
         return
 
+    def roster_major(row) -> str:
+        """The roster's majors as the announcement will say them."""
+        return " and ".join(m.strip() for m in (row[3], row[4]) if m and m.strip())
+
     buckets: dict[str, list] = {"differs": [], "one-sided": [], "close": [], "same": []}
     for row in rows:
-        verdict, why = compare(row[3], row[4])
+        verdict, why = compare(roster_major(row), row[5])
         buckets[verdict].append((row, why))
 
     print(f"\n{len(rows)} students on a roster")
@@ -163,7 +171,9 @@ async def main() -> None:
         print(title)
         print(note)
         print("=" * 72)
-        for (label, name, r_number, roster, typed), why in items:
+        for row, why in items:
+            label, name, r_number, typed = row[0], row[1], row[2], row[5]
+            roster = roster_major(row)
             print(f"\n  {name}   R={r_number or '-'}   [{label}]")
             print(f"    roster says:  {roster or '(nothing)'}")
             print(f"    student says: {typed or '(nothing)'}")
