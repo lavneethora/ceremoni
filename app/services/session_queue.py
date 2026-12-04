@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.models import SessionCollege, SessionEntry, Student
+from app.services.announcements import effective_major
 from app.services.config_loader import get_session_options
 
 
@@ -118,7 +119,7 @@ async def load_session_rows(db: AsyncSession, session_id: str | None) -> Session
                 played=played,
                 announce_order=announce_order,
                 honors_level=entry.honors_level if entry else None,
-                major=(entry.major if entry and entry.major else student.major),
+                major=(effective_major(entry, student) if entry else student.major),
                 in_queue=in_queue,
             )
         )
