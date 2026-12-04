@@ -32,7 +32,11 @@ COLUMN_ALIASES = {
     "r_number": {"r number", "rnumber", "r#", "rnum"},
     "email": {"email", "ttu email", "e mail", "email address"},
     "name": {"name", "full name", "student name", "student"},
-    "major": {"major"},
+    # Headers are matched whole, so "Major 1" never lands in plain "major".
+    # Several spellings are accepted because the file comes from the Honors
+    # College and nobody here chooses what its headers say.
+    "major": {"major", "major 1", "major1", "major one", "first major", "primary major"},
+    "major_2": {"major 2", "major2", "major two", "second major", "secondary major"},
     "honors": {"honors", "honors level", "honor", "distinction", "level"},
 }
 
@@ -210,8 +214,13 @@ async def import_roster(db: AsyncSession, session_id: str, csv_bytes: bytes) -> 
         else:
             updated_ids.add(student.id)
         entry.honors_level = honors
-        if cell("major"):
-            entry.major = cell("major")
+        # A column the file has is taken as the file's answer, blank included,
+        # so a major corrected to empty in a re-import is cleared rather than
+        # left behind. A column the file does not have at all is left alone.
+        if "major" in columns:
+            entry.major = cell("major") or None
+        if "major_2" in columns:
+            entry.major_2 = cell("major_2") or None
 
     await db.commit()
 

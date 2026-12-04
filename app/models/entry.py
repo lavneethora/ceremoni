@@ -27,7 +27,11 @@ class SessionEntry(Base):
         String(36), ForeignKey("students.id", ondelete="CASCADE"), nullable=False, index=True
     )
     honors_level: Mapped[str | None] = mapped_column(Text, nullable=True)  # "honors" or "highest_honors"
-    major: Mapped[str | None] = mapped_column(Text, nullable=True)  # overrides Student.major when set
+    # The majors the Honors College's own list gives for this student, which
+    # override whatever they typed on the form. Most have one. A double major
+    # fills both, and the announcement reads them as "X and Y".
+    major: Mapped[str | None] = mapped_column(Text, nullable=True)
+    major_2: Mapped[str | None] = mapped_column(Text, nullable=True)
     # The order this student is announced in, 1, 2, 3... Set when their card
     # is scanned at the stage, so it is the order they actually arrive in,
     # and never changed once given. None until they are scanned.

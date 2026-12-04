@@ -44,8 +44,27 @@ def _ipa_for(student: Student) -> str | None:
     return None
 
 
+def effective_majors(entry: SessionEntry, student: Student) -> list[str]:
+    """The majors to announce, the roster's ahead of the form's.
+
+    The Honors College's list is the authority. If a student typed something
+    different on the form, the list still wins, because the list is what the
+    College checked and what goes in the printed programme. The typed answer
+    is only used when the list gives nothing at all.
+
+    Note the roster side is taken as a whole: a student the list gives one
+    major for is announced with that one, even if they typed two.
+    """
+    roster = [m.strip() for m in (entry.major, entry.major_2) if m and m.strip()]
+    if roster:
+        return roster
+    typed = (student.major or "").strip()
+    return [typed] if typed else []
+
+
 def effective_major(entry: SessionEntry, student: Student) -> str | None:
-    return entry.major or student.major
+    """Those majors as one phrase: "X", or "X and Y" for a double major."""
+    return " and ".join(effective_majors(entry, student)) or None
 
 
 def announcement_key(entry: SessionEntry, student: Student) -> str:
