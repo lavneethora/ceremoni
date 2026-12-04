@@ -26,6 +26,7 @@ from app.services.announcements import (
     AnnouncementNotReady,
     announcement_state,
     announcement_status,
+    effective_major,
     get_ready_entry,
     start_generation,
 )
@@ -506,7 +507,7 @@ async def scan_card(
     return {
         "id": student.id,
         "typed_name": student.typed_name,
-        "major": entry.major or student.major,
+        "major": effective_major(entry, student),
         "honors_level": entry.honors_level,
         "position": position,
         "already_played": already_played,
