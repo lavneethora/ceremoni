@@ -23,3 +23,7 @@ OriginalRecordings/
 ceremoni-backups/
 *.sql
 *.sql.partial
+
+# A working note for whoever picks this up next, not project documentation.
+# Ignored because this repository is public and the file is for us.
+handoff.md
