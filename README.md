@@ -28,7 +28,8 @@ Print one card per student, each with a QR code
 
 An announcement is assembled from whatever the institution wants read out: the
 name, and optionally a programme and a distinction. A clip can be as simple as a
-name, or as full as "name, major, with highest honors".
+name, or as full as "name, major, with highest honors". A double major is read
+as "X and Y".
 
 ### At the ceremony
 
@@ -75,11 +76,9 @@ the old one.
 
 - **Dashboard** lists a session's students, their announcement status, and the
   roster tools.
-- **Cards** renders the printable sheet, one card per student.
+- **Cards** renders the printable sheet, one card per student, and can print
+  just the ticked cards so a second run skips the ones already handed out.
 - **Reader** is the announcer's screen: scan mode, or a sequential queue.
-- **Check-in** (legacy) offers earlier methods of fixing an announcing order
-  ahead of time: ushers tapping names, a shared queue QR, and per-seat QR codes.
-  Superseded by card scanning, kept working.
 
 Ceremonies are configured in `ceremony.yaml`: events, sessions, which colleges
 walk in which session and in what order, which event is currently `active`, and
@@ -93,13 +92,13 @@ college membership.
 - **AI:** OpenAI audio models for phonetic extraction, Azure Speech Services for synthesis
 - **Audio:** Pydub, FFmpeg, noisereduce
 - **Storage:** Supabase Storage, or the local filesystem
-- **Auth:** Microsoft OAuth (MSAL), works with any institution's Azure AD tenant
+- **Auth:** Microsoft OAuth (MSAL), works with any institution's Azure AD tenant.
+  Username and password accounts also exist for staff who only need Reader.
 - **Data sync:** Microsoft Graph API (OneDrive and Forms)
 - **Frontend:** Jinja templates and vanilla JS, no build step
 
-Processing runs inline in the request. `app/worker.py` and `app/tasks.py` hold
-optional Celery task definitions, but Celery is not a declared dependency and is
-not deployed, so those imports fall through.
+Processing runs inline in the request. There is no task queue or background
+worker.
 
 ## License
 
