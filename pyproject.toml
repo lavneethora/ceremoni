@@ -25,6 +25,20 @@ dependencies = [
     "aiofiles>=24.1.0",
 ]
 
+[project.optional-dependencies]
+# Only for running the tests. Not installed by `pip install .`, so the
+# container Render builds is unchanged.
+dev = [
+    "pytest>=8.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = [
+    # The app's own models still use datetime.utcnow(). Not a test concern.
+    "ignore:datetime.datetime.utcnow:DeprecationWarning",
+]
+
 [build-system]
 requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"

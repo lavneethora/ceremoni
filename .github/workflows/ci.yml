@@ -1,0 +1,38 @@
+name: CI
+
+# Runs the tests on every pull request and on every push to main. It does not
+# deploy anything: Render still deploys from main on its own. It needs no
+# secrets, and the tests refuse to run if a real service key is set, so a
+# pull request from anywhere cannot reach Microsoft, OpenAI, Azure or Supabase.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      # The same system libraries the Dockerfile installs: ffmpeg for pydub,
+      # and the audio library the Azure Speech SDK loads when it is imported.
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libasound2-dev
+
+      - name: Install the app and the test tools
+        run: pip install ".[dev]"
+
+      - name: Run the tests
+        run: python -m pytest -q

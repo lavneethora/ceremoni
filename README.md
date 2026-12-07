@@ -100,6 +100,19 @@ college membership.
 Processing runs inline in the request. There is no task queue or background
 worker.
 
+## Tests
+
+```
+pip install ".[dev]"
+python -m pytest
+```
+
+The tests use a throwaway sqlite database and a throwaway storage folder, and
+replace Microsoft, OpenAI and Azure, so they need no keys and cannot touch
+real data. They refuse to run at all if a real service key slips through. They
+run on every pull request (`.github/workflows/ci.yml`), which only runs the
+tests: Render still deploys from `main` on its own.
+
 ## License
 
 Copyright Lavneet Hora 2026 <br>
