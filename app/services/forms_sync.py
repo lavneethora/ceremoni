@@ -746,9 +746,6 @@ async def reprocess_single_student(access_token: str, student_id: str):
             if target_row is None:
                 return {"status": "error", "message": f"No workbook row matches student's response ID ({student.ms_form_response_id})"}
 
-            # Delete existing recordings so the sync path treats this as fresh
-            await _delete_recordings_for_student(session, student)
-
             audio_files = await _find_audio_files(client, headers, src.folder)
             voice_cell = _get_row_value(target_row, col_index, "voice_recording")
             print(f"Forms sync (reprocess): Voice cell for {student.typed_name}: '{voice_cell[:100] if voice_cell else '(empty)'}'")
@@ -757,12 +754,19 @@ async def reprocess_single_student(access_token: str, student_id: str):
                 client, headers, voice_cell, raw_response_id, audio_files, len(data_rows)
             )
 
+            # Nothing has been deleted yet, so a failed download leaves the
+            # student exactly as they were. Deleting first meant an expired
+            # sign-in or a OneDrive hiccup took a working recording and its
+            # pronunciation with it, and the only way back was a download
+            # that had just failed.
             if not audio_content:
-                await session.commit()
                 return {
                     "status": "error",
                     "message": f"Could not download audio for {student.typed_name}",
                 }
+
+            # Delete existing recordings so the sync path treats this as fresh
+            await _delete_recordings_for_student(session, student)
 
             try:
                 rec = await _save_and_process_recording(session, student, audio_content, audio_ext)
