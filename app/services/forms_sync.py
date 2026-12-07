@@ -581,7 +581,7 @@ async def sync(
                     rec_check = await session.execute(
                         sa_select(Recording).where(Recording.student_id == existing_student.id)
                     )
-                    has_recording = rec_check.scalar_one_or_none()
+                    has_recording = rec_check.scalars().first()
 
                     if has_recording:
                         skipped += 1
