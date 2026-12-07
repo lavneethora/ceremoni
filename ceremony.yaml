@@ -28,8 +28,8 @@ events:
       # No enroll here on purpose: who walks comes from the Honors College's
       # roster, not from who happened to submit the form.
       - label: "Honors Medallion"
-        date: "TBD"
-        time: "TBD"
+        date: "2026-12-10"
+        time: "11:00 AM"
         roster: true
         # An honors ceremony announces a distinction for everyone who walks,
         # so a student missing one gets no clip and is listed, rather than a
