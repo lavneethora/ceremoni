@@ -581,9 +581,18 @@ async def sync(
                     rec_check = await session.execute(
                         sa_select(Recording).where(Recording.student_id == existing_student.id)
                     )
-                    has_recording = rec_check.scalar_one_or_none()
+                    existing_recordings = rec_check.scalars().all()
 
-                    if has_recording:
+                    if existing_recordings:
+                        if len(existing_recordings) > 1:
+                            # Skipped like any finished student, but said out
+                            # loud: nothing else marks it, and whether they
+                            # are announced depends on those rows.
+                            print(
+                                f"Forms sync: {existing_student.typed_name} has "
+                                f"{len(existing_recordings)} recordings, so skipping. "
+                                "Use the re-process button on the dashboard to rebuild it."
+                            )
                         skipped += 1
                         # Already imported, but still one of this Form's people
                         enroll_ids.add(existing_student.id)
