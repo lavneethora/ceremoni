@@ -25,7 +25,7 @@ import sys
 # same whichever directory it is started from: run from here instead, .env
 # is not found, Supabase config silently vanishes and the storage backend
 # quietly becomes the local disk.
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(_ROOT)
 sys.path.insert(0, _ROOT)
 

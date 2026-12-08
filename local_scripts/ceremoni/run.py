@@ -12,7 +12,7 @@ from pydub.playback import play as pydub_play
 # These tools read .env and write beside the project, and the project root
 # is where those belong. Moving to it means the script behaves the same
 # whichever directory it is started from.
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(_ROOT)
 sys.path.insert(0, _ROOT)
 

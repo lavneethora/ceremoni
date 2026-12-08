@@ -18,7 +18,7 @@ import sys
 # The project root, not this script's folder. alembic has to run from the
 # directory holding alembic.ini, and the venv and the backups live there
 # too, so everything below is relative to the root however this is invoked.
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ALEMBIC = os.path.join(HERE, ".venv", "bin", "alembic")
 
 # The first revision, describing what create_all produced. Fixed forever.

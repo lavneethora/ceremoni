@@ -11,7 +11,7 @@ dist/
 # Students' voice recordings, named after the people who made them. The
 # most identifying thing in the project and this repository is public, so
 # the folder is ignored and so is any audio file anywhere.
-OriginalRecordings/
+DemoRecordings/
 *.m4a
 *.mp3
 *.wav

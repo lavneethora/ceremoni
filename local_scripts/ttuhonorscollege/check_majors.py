@@ -1,7 +1,7 @@
 """Compare the major a student typed on the Form against the one the
 Honors College's roster gave for them.
 
-    python local_scripts/check_majors.py
+    python local_scripts/ttuhonorscollege/check_majors.py
 
 Reads and prints, nothing else. The two values live in different places:
 Student.major is what the student typed, SessionEntry.major and major_2 are
@@ -25,7 +25,7 @@ import sys
 # These tools read .env and the sqlite database by relative path, and the
 # project root is where those are. Moving to it means the script behaves
 # the same whichever directory it is started from.
-_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.chdir(_ROOT)
 sys.path.insert(0, _ROOT)
 
