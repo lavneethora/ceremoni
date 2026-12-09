@@ -1,5 +1,6 @@
 import base64
 import os
+import re
 from dataclasses import dataclass
 
 import httpx
@@ -396,6 +397,30 @@ async def _enroll_from_form(session, session_id: str, student_ids: set) -> int:
     return added
 
 
+def _name_words(value: str) -> set[str]:
+    return set(re.split(r"[\s\-]+", (value or "").casefold())) - {""}
+
+
+def _stubs_by_email(row, col_index, stubs_by_email) -> list:
+    """Roster records without a submission whose email this row carries.
+
+    The typed address is tried first, then the one Microsoft recorded for
+    whoever sent the form. At least one word of the name has to agree, so a
+    form filled in for someone else cannot claim the sender's own place.
+    """
+    submitted = _name_words(_get_row_value(row, col_index, "name"))
+    for field in ("email", "submitter_email"):
+        address = _get_row_value(row, col_index, field).lower()
+        found = [
+            stub
+            for stub in (stubs_by_email.get(address, []) if address else [])
+            if submitted & _name_words(stub.typed_name)
+        ]
+        if found:
+            return found
+    return []
+
+
 async def sync(
     access_token: str,
     form: dict | None = None,
@@ -447,8 +472,8 @@ async def sync(
             # Students the roster import created from the Honors College list
             # who had not submitted yet. They hold a place on the roster, with
             # an honors level, and no response id of their own. A submission
-            # matching one by R number should become that record rather than a
-            # second one beside it, which is what a late arrival produces.
+            # matching one by R number or email should become that record rather
+            # than a second one beside it, which is what a late arrival produces.
             #
             # Only stubs on the session being synced. An R number is unique to
             # a person, not to a ceremony, so an unscoped match would let one
@@ -456,6 +481,7 @@ async def sync(
             # cross-contamination naming a Form per session exists to stop.
             # Without a session there is nothing to scope to, so no adoption.
             stubs_by_r: dict[str, list] = defaultdict(list)
+            stubs_by_email: dict[str, list] = defaultdict(list)
             if session_id:
                 stub_rows = (
                     await session.execute(
@@ -471,6 +497,9 @@ async def sync(
                     key = normalize_r_number(stub.r_number or "")
                     if key:
                         stubs_by_r[key].append(stub)
+                    address = (stub.email or "").strip().lower()
+                    if address:
+                        stubs_by_email[address].append(stub)
 
             for row in data_rows:
                 response_id = _get_row_value(row, col_index, "form_response_id")
@@ -556,8 +585,20 @@ async def sync(
                             )
                             stubs = []
 
+                    # The Honors list carries emails and often no R number
+                    if not stubs:
+                        stubs = _stubs_by_email(row, col_index, stubs_by_email)
+
                     if len(stubs) == 1:
-                        existing_student = stubs.pop()
+                        existing_student = stubs[0]
+                        # One submission per place: nothing else may claim it
+                        for index in (stubs_by_r, stubs_by_email):
+                            for pool in index.values():
+                                if existing_student in pool:
+                                    pool.remove(existing_student)
+                        # Counted, or the button reports nothing new and the
+                        # list is not redrawn
+                        synced += 1
                         existing_student.ms_form_response_id = stored_id
                         # Only what the roster could not know; the Honors list
                         # stays authoritative for the name and the major.
@@ -573,7 +614,7 @@ async def sync(
                     elif stubs:
                         names = ", ".join(s.typed_name for s in stubs)
                         print(
-                            f"Forms sync: R number {r_number} matches {len(stubs)} roster records "
+                            f"Forms sync: response {response_id} matches {len(stubs)} roster records "
                             f"({names}); not adopting, resolve by hand"
                         )
 
