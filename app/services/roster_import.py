@@ -38,6 +38,8 @@ COLUMN_ALIASES = {
     "major": {"major", "major 1", "major1", "major one", "first major", "primary major"},
     "major_2": {"major 2", "major2", "major two", "second major", "secondary major"},
     "honors": {"honors", "honors level", "honor", "distinction", "level"},
+    "college": {"college", "college 1", "college1", "1st college", "first college", "primary college"},
+    "college_2": {"college 2", "college2", "2nd college", "second college", "secondary college"},
 }
 
 
@@ -221,6 +223,11 @@ async def import_roster(db: AsyncSession, session_id: str, csv_bytes: bytes) -> 
             entry.major = cell("major") or None
         if "major_2" in columns:
             entry.major_2 = cell("major_2") or None
+        # Kept on the student, as one phrase. The file wins over whatever the
+        # form said, and two majors in one college name it once.
+        if "college" in columns:
+            colleges = dict.fromkeys(c for c in (cell("college"), cell("college_2")) if c)
+            student.college = " and ".join(colleges) or None
 
     await db.commit()
 

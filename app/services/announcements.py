@@ -1,8 +1,8 @@
 """
-Per ceremony announcement clips: name, major and honors level as one audio file.
+Per ceremony announcement clips: name, major and college as one audio file.
 
 A clip is ready when its stored key matches the current inputs (IPA, name,
-major, honors level, voice, template version). Changing any of them makes the
+major, college, voice, template version). Changing any of them makes the
 clip stale, and a stale or missing clip is never played.
 """
 
@@ -21,7 +21,9 @@ from app.models import SessionEntry, Student
 from app.services import tts_generator
 from app.services.storage import storage
 
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
+# Not spoken: highest honors walk first, then honors. Still what a roster
+# entry is checked against, and what the printed card says.
 HONORS_PHRASES = {"honors": "with honors", "highest_honors": "with highest honors"}
 
 # About 15 requests a minute, under the Azure free tier limit
@@ -67,6 +69,11 @@ def effective_major(entry: SessionEntry, student: Student) -> str | None:
     return " and ".join(effective_majors(entry, student)) or None
 
 
+def effective_college(student: Student) -> str | None:
+    """The college phrase to announce, as the roster import stored it."""
+    return (student.college or "").strip() or None
+
+
 def announcement_key(entry: SessionEntry, student: Student) -> str:
     raw = "|".join(
         [
@@ -75,13 +82,13 @@ def announcement_key(entry: SessionEntry, student: Student) -> str:
             _ipa_for(student) or "",
             student.typed_name,
             effective_major(entry, student) or "",
-            entry.honors_level or "",
+            effective_college(student) or "",
         ]
     )
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
-FIELD_LABELS = {"major": "a major", "honors": "an honors level"}
+FIELD_LABELS = {"major": "a major", "honors": "an honors level", "college": "a college"}
 
 
 def missing_required(entry: SessionEntry, student: Student, required) -> list[str]:
@@ -100,6 +107,8 @@ def missing_required(entry: SessionEntry, student: Student, required) -> list[st
     # recognise, since an unrecognised distinction lands as None too.
     if "honors" in required and entry.honors_level not in HONORS_PHRASES:
         gaps.append("honors")
+    if "college" in required and not effective_college(student):
+        gaps.append("college")
     return gaps
 
 
@@ -194,7 +203,7 @@ async def _generate_one(db: AsyncSession, entry: SessionEntry) -> None:
                 student.typed_name,
                 _ipa_for(student),
                 effective_major(entry, student),
-                HONORS_PHRASES.get(entry.honors_level),
+                effective_college(student),
             )
             break
         except Exception as e:

@@ -25,20 +25,26 @@ def test_an_announcement_without_a_pronunciation_never_reaches_the_voice(ipa, mo
 
     monkeypatch.setattr(tts_generator, "_speak", forbidden)
     with pytest.raises(tts_generator.NoPronunciation):
-        tts_generator._generate_announcement_sync("Pat Example", ipa, "Biology", "with honors")
+        tts_generator._generate_announcement_sync("Pat Example", ipa, "Biology", "College of Arts")
     with pytest.raises(tts_generator.NoPronunciation):
         tts_generator._generate_sync("Pat Example", ipa)
 
 
 def test_names_and_majors_are_escaped_so_the_markup_stays_well_formed():
     markup = tts_generator.announcement_markup(
-        'Ann & Bob <O"Neil>', "ˈæn", "Arts & Sciences", "with honors"
+        'Ann & Bob <O"Neil>', "ˈæn", "History", "Arts & Sciences"
     )
     root = ET.fromstring(tts_generator.build_ssml(markup))
     text = "".join(root.itertext())
     assert 'Ann & Bob <O"Neil>' in text and "Arts & Sciences" in text
     phoneme = next(e for e in root.iter() if e.tag.endswith("phoneme"))
     assert phoneme.attrib["ph"] == "ˈæn"
+
+
+def test_the_announcement_is_name_then_major_then_college():
+    markup = tts_generator.announcement_markup("Pat Example", "ˈpæt", "Computer Science", "College of Engineering")
+    assert markup.index("Pat Example") < markup.index("Computer Science") < markup.index("College of Engineering")
+    assert "honors" not in markup
 
 
 def test_stress_marks_survive_cleaning_but_stray_delimiters_do_not():

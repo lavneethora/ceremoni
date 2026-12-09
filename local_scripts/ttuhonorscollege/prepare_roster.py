@@ -29,6 +29,10 @@ def norm(text):
 
 def column_kind(header):
     h = norm(header)
+    if h in ("college", "college 1", "college1", "1st college", "first college", "primary college"):
+        return "college"
+    if h in ("college 2", "college2", "2nd college", "second college", "secondary college"):
+        return "college_2"
     if "college" in h and "honor" not in h:
         return None
     if "email" in h or "e mail" in h:
@@ -43,9 +47,9 @@ def column_kind(header):
         return "middle"
     if h in ("name", "full name", "student name", "student"):
         return "full"
-    if h in ("major 2", "major2", "major two", "second major", "secondary major"):
+    if h in ("major 2", "major2", "major two", "second major", "secondary major", "2nd major"):
         return "major_2"
-    if h in ("major", "major 1", "major1", "major one", "first major", "primary major"):
+    if h in ("major", "major 1", "major1", "major one", "first major", "primary major", "1st major"):
         return "major"
     if h in ("honors", "honors level", "honor", "distinction", "level", "honors designation"):
         return "honors"
@@ -121,10 +125,13 @@ def main():
     out_columns += ["Honors"]
     out_columns += ["Major 1"] if "major" in columns else []
     out_columns += ["Major 2"] if "major_2" in columns else []
+    out_columns += ["College 1"] if "college" in columns else []
+    out_columns += ["College 2"] if "college_2" in columns else []
 
     output, honors_count, bad_honors = [], Counter(), {}
     no_name, no_major, no_id, seen = [], [], [], {}
     duplicates = []
+    colleges, no_college, one_college = Counter(), [], []
 
     for number, row in enumerate(rows[header_at + 1:], start=header_at + 2):
         if not any(cell.strip() for cell in row):
@@ -142,6 +149,8 @@ def main():
         written = cell("honors")
         key = norm(written)
         key = key[5:] if key.startswith("with ") else key
+        # The College writes "With Honors from the Honors College"
+        key = key.removesuffix(" from the honors college")
         honors = HONORS.get(key)
         if honors:
             honors_count[honors] += 1
@@ -151,6 +160,12 @@ def main():
 
         if "major" in columns and not cell("major"):
             no_major.append(number)
+        colleges.update(c for c in (cell("college"), cell("college_2")) if c)
+        if "college" in columns:
+            if not cell("college"):
+                no_college.append(number)
+            elif cell("major_2") and not cell("college_2"):
+                one_college.append(number)
         if not cell("email") and not cell("r_number"):
             no_id.append(number)
 
@@ -166,6 +181,8 @@ def main():
             "Honors": honors,
             "Major 1": cell("major"),
             "Major 2": cell("major_2"),
+            "College 1": cell("college"),
+            "College 2": cell("college_2"),
         }
         output.append([values[c] for c in out_columns])
 
@@ -179,7 +196,18 @@ def main():
     for level, count in sorted(honors_count.items()):
         print(f"  {level}: {count}")
 
+    if colleges:
+        print("\nColleges, exactly as they will be spoken:")
+        for college, count in sorted(colleges.items()):
+            print(f"  {college!r}: {count}")
+
     problems = []
+    if "college" not in columns:
+        problems.append("No college column, so no announcement can be made.")
+    if no_college:
+        problems.append(f"No college, gets no announcement, rows: {numbers(no_college)}")
+    if one_college:
+        problems.append(f"Two majors but one college (fine if both are in it), rows: {numbers(one_college)}")
     for value, where in bad_honors.items():
         problems.append(f"Honors value {value!r} will be rejected, rows: {numbers(where)}")
     if no_name:

@@ -3,7 +3,7 @@
 import pytest
 
 from app.db import async_session
-from app.models import SessionEntry
+from app.models import SessionEntry, Student
 from app.services.checkin_links import make_card_code, parse_card_code
 from helpers import (
     add_entry,
@@ -99,7 +99,7 @@ async def test_a_clip_that_has_gone_stale_is_refused():
     student_id, entry_id = await add_ready_entry(session_id, "Pat Example")
     await make_user("stage")
     async with async_session() as db:
-        (await db.get(SessionEntry, entry_id)).honors_level = "highest_honors"
+        (await db.get(SessionEntry, entry_id)).major = "Chemistry"
         await db.commit()
 
     async with client() as c:
@@ -196,3 +196,20 @@ async def test_the_card_sheet_only_exists_for_a_roster_session():
         await login(c, "admin1")
         resp = await c.get(f"/admin/api/sessions/{session_id}/cards")
     assert resp.status_code == 400
+
+
+@db_test
+async def test_the_printed_card_carries_the_college_even_without_a_recording():
+    session_id = await make_session()
+    student_id = await add_student("Pat Example")
+    await add_entry(session_id, student_id, major="Biology")
+    async with async_session() as db:
+        (await db.get(Student, student_id)).college = "College of Arts"
+        await db.commit()
+    await make_user("organizer", role="admin")
+
+    async with client() as c:
+        await login(c, "organizer")
+        card = (await c.get(f"/admin/api/sessions/{session_id}/cards")).json()["cards"][0]
+
+    assert card["college"] == "College of Arts" and card["code"] is None

@@ -41,12 +41,12 @@ def name_markup(name: str, ipa: str) -> str:
     return f"<phoneme alphabet=\"ipa\" ph={quoteattr(ipa)}>{escape(name)}</phoneme>"
 
 
-def announcement_markup(name: str, ipa: str, major: str | None, honors_phrase: str | None) -> str:
+def announcement_markup(name: str, ipa: str, major: str | None, college: str | None) -> str:
     parts = [name_markup(name, ipa)]
     if major:
         parts.append('<break time="350ms"/>' + escape(major))
-    if honors_phrase:
-        parts.append('<break time="250ms"/>' + escape(honors_phrase))
+    if college:
+        parts.append('<break time="250ms"/>' + escape(college))
     return "".join(parts)
 
 
@@ -90,16 +90,16 @@ def _generate_sync(name: str, ipa: str | None = None) -> bytes:
 
 
 async def generate_announcement(
-    name: str, ipa: str | None, major: str | None, honors_phrase: str | None
+    name: str, ipa: str | None, major: str | None, college: str | None
 ) -> bytes:
-    """One clip: the name (with its recorded IPA), then the major, then the honors phrase."""
-    return await asyncio.to_thread(_generate_announcement_sync, name, ipa, major, honors_phrase)
+    """One clip: the name (with its recorded IPA), then the major, then the college."""
+    return await asyncio.to_thread(_generate_announcement_sync, name, ipa, major, college)
 
 
 def _generate_announcement_sync(
-    name: str, ipa: str | None, major: str | None, honors_phrase: str | None
+    name: str, ipa: str | None, major: str | None, college: str | None
 ) -> bytes:
     cleaned = clean_ipa(ipa) if ipa else None
     if not cleaned:
         raise NoPronunciation("Recording could not be processed: no pronunciation available")
-    return _speak(announcement_markup(name, cleaned, major, honors_phrase))
+    return _speak(announcement_markup(name, cleaned, major, college))

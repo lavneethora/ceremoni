@@ -16,7 +16,7 @@ events:
   #                   from somewhere else.
   #   requires:       fields every student must have before a clip is made.
   #                   One missing means that student is listed, not announced
-  #                   with the missing part quietly dropped. major, honors.
+  #                   with the missing part quietly dropped. major, honors, college.
   #   form:           which Microsoft Form this session syncs from. Omit it and
   #                   the session uses the Form named in the environment.
   #                   key scopes response ids, because Forms numbers responses
@@ -31,10 +31,10 @@ events:
         date: "2026-12-10"
         time: "11:00 AM"
         roster: true
-        # An honors ceremony announces a distinction for everyone who walks,
-        # so a student missing one gets no clip and is listed, rather than a
-        # clip that sounds fine with the distinction quietly left out.
-        requires: [major, honors]
+        # Name, major and college are announced. The distinction is not spoken,
+        # but it decides who walks first, so a student missing any of the three
+        # gets no clip and is listed.
+        requires: [major, honors, college]
         form:
           key: medallion
           workbook: "Ceremoni - Honors Medallion Ceremony Fall 2026.xlsx"

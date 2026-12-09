@@ -29,14 +29,14 @@ def test_the_shipped_ceremony_yaml_is_valid():
     assert _validate(config) is None
 
 
-def test_the_medallion_session_has_a_roster_and_insists_on_a_major_and_honors():
+def test_the_medallion_session_has_a_roster_and_insists_on_major_honors_and_college():
     with open(os.path.join(ROOT, "ceremony.yaml")) as f:
         config = yaml.safe_load(f)
     medallion = next(
         s for e in config["events"] for s in e["sessions"] if s["label"] == "Honors Medallion"
     )
     assert medallion["roster"] is True
-    assert set(medallion["requires"]) == {"major", "honors"}
+    assert set(medallion["requires"]) == {"major", "honors", "college"}
     # Syncing must not put whoever submitted onto the roster: the Honors
     # College's list decides who walks.
     assert medallion.get("enroll") is None

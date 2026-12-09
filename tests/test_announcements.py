@@ -20,8 +20,8 @@ from app.services.announcements import (
 from helpers import add_entry, add_ready_entry, add_student, db_test, make_session
 
 
-def _student(typed="Pat Example", major=None, ipa="ˈpæt"):
-    student = Student(id="s1", typed_name=typed, major=major)
+def _student(typed="Pat Example", major=None, ipa="ˈpæt", college=None):
+    student = Student(id="s1", typed_name=typed, major=major, college=college)
     student.recordings = [Recording(id="r1", ipa_representation=ipa)] if ipa else []
     return student
 
@@ -60,7 +60,7 @@ def test_the_key_is_stable_and_changes_with_every_input_that_changes_the_clip():
     changed = {
         "major": announcement_key(_entry("Chemistry"), _student()),
         "second major": announcement_key(_entry("Biology", "Chemistry"), _student()),
-        "honors": announcement_key(_entry("Biology", honors="highest_honors"), _student()),
+        "college": announcement_key(_entry("Biology"), _student(college="College of Arts & Sciences")),
         "name": announcement_key(_entry("Biology"), _student(typed="Patricia Example")),
         "pronunciation": announcement_key(_entry("Biology"), _student(ipa="ˈpɑːt")),
     }
@@ -90,6 +90,19 @@ def test_a_session_can_insist_on_a_major_and_a_distinction():
     assert missing_required(_entry("Biology", honors="summa"), _student(), required) == ["honors"]
     # The form's typed major satisfies the requirement when the roster has none.
     assert missing_required(_entry(None), _student(major="Chemistry"), required) == []
+
+
+def test_the_distinction_is_not_spoken_so_changing_it_leaves_the_clip_alone():
+    assert announcement_key(_entry("Biology"), _student()) == announcement_key(
+        _entry("Biology", honors="highest_honors"), _student()
+    )
+
+
+def test_a_session_can_insist_on_a_college():
+    required = ["major", "honors", "college"]
+    assert missing_required(_entry("Biology"), _student(college="Arts"), required) == []
+    assert missing_required(_entry("Biology"), _student(), required) == ["college"]
+    assert missing_required(_entry("Biology"), _student(college="  "), required) == ["college"]
 
 
 @db_test
@@ -163,6 +176,9 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
     session_id = await make_session()
     good = await add_student("Pat Example", ipa="ˈpæt")
     await add_entry(session_id, good, major="Biology", major_2="Chemistry", honors="highest_honors")
+    async with async_session() as db:
+        (await db.get(Student, good)).college = "College of Arts"
+        await db.commit()
     no_recording = await add_student("Quinn Example")
     await add_entry(session_id, no_recording, major="Biology")
     no_honors = await add_student("Rae Example", ipa="ˈreɪ")
@@ -173,7 +189,8 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
     entry = await _entry_for(session_id, good)
     assert announcement_state(entry, entry.student) == "ready"
     markup = azure[0]
-    assert 'ph="ˈpæt"' in markup and "Biology and Chemistry" in markup and "with highest honors" in markup
+    assert 'ph="ˈpæt"' in markup and "Biology and Chemistry" in markup and "College of Arts" in markup
+    assert "honors" not in markup
 
     # Never a clip read off the spelling: no pronunciation means no clip.
     assert "Recording could not be processed" in failed["Quinn Example"]

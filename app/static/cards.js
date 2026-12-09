@@ -114,6 +114,14 @@ function makeCard(card) {
         el.appendChild(meta);
     }
 
+    // The announcer reads a card with no recording aloud, college included
+    if (card.college) {
+        const college = document.createElement('div');
+        college.className = 'college';
+        college.textContent = card.college;
+        el.appendChild(college);
+    }
+
     if (card.honors_level) {
         const honors = document.createElement('div');
         honors.className = 'honors';

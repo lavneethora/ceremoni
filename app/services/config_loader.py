@@ -25,7 +25,7 @@ from app.models import (
 CONFIG_PATH = os.path.join(os.path.dirname(__file__), "..", "..", "ceremony.yaml")
 
 VALID_ENROLL = (None, "form")
-VALID_REQUIRES = ("major", "honors")
+VALID_REQUIRES = ("major", "honors", "college")
 
 _session_options: dict[str, dict] = {}
 
