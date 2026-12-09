@@ -4,6 +4,7 @@ import pytest
 
 from app.db import async_session
 from app.models import SessionEntry, Student
+from app.services import announcements
 from app.services.checkin_links import make_card_code, parse_card_code
 from helpers import (
     add_entry,
@@ -213,3 +214,23 @@ async def test_the_printed_card_carries_the_college_even_without_a_recording():
         card = (await c.get(f"/admin/api/sessions/{session_id}/cards")).json()["cards"][0]
 
     assert card["college"] == "College of Arts" and card["code"] is None
+
+
+@db_test
+async def test_a_scan_returns_the_college_the_reader_shows_beside_the_major():
+    session_id = await make_session()
+    student_id, _ = await add_ready_entry(session_id, "Pat Example")
+    async with async_session() as db:
+        (await db.get(Student, student_id)).college = "College of Arts"
+        await db.commit()
+        # The college is part of what the clip says, so the clip is made again
+        for entry in await announcements._load_entries(db, session_id):
+            entry.announcement_key = announcements.announcement_key(entry, entry.student)
+        await db.commit()
+    await make_user("stage")
+
+    async with client() as c:
+        await login(c, "stage")
+        body = (await scan(c, session_id, student_id)).json()
+
+    assert body["major"] == "Biology" and body["college"] == "College of Arts"

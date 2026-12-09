@@ -6,7 +6,6 @@ let isPlaying = false;
 let playToken = 0;
 let history = []; // stack of student objects played this session (this browser tab)
 
-const HONORS_LABELS = {honors: 'With honors', highest_honors: 'With highest honors'};
 
 const sessionSelect = document.getElementById('session-select');
 const stage = document.getElementById('reader-stage');
@@ -97,7 +96,8 @@ function render() {
 
     currentStudent = queue[0];
     currentName.textContent = currentStudent.typed_name;
-    const parts = [currentStudent.college, currentStudent.major, HONORS_LABELS[currentStudent.honors_level]].filter(Boolean);
+    // The order it is spoken in: major, then college
+    const parts = [currentStudent.major, currentStudent.college].filter(Boolean);
     currentMeta.textContent = parts.join(' — ');
 
     upcomingList.replaceChildren();
@@ -108,7 +108,7 @@ function render() {
         nameSpan.textContent = s.typed_name;
         const metaSpan = document.createElement('span');
         metaSpan.className = 'reader-upcoming-meta';
-        metaSpan.textContent = s.major || s.college || '';
+        metaSpan.textContent = [s.major, s.college].filter(Boolean).join(' — ');
         li.appendChild(nameSpan);
         li.appendChild(metaSpan);
         upcomingList.appendChild(li);
@@ -523,7 +523,7 @@ async function announceCard(code) {
         scanPosition.textContent = data.already_played
             ? `Already announced, position ${data.position}` : `Now announcing, ${data.position}`;
         scanName.textContent = data.typed_name;
-        scanMeta.textContent = [data.major, HONORS_LABELS[data.honors_level]].filter(Boolean).join(' — ');
+        scanMeta.textContent = [data.major, data.college].filter(Boolean).join(' — ');
 
         if (!data.already_played) {
             announced.unshift(data);

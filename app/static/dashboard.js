@@ -3,7 +3,6 @@ let students = [];
 let sortableInstance = null;
 const sessionOptions = {};
 
-const HONORS_LABELS = {honors: 'With honors', highest_honors: 'With highest honors'};
 
 const sessionSelect = document.getElementById('session-select');
 const playNextBtn = document.getElementById('play-next-btn');
@@ -337,7 +336,7 @@ playNextBtn.addEventListener('click', async () => {
     nowPlayingName.textContent = data.typed_name;
     // Joined from whatever is present, the way the Reader does it, so a
     // student with no college does not read as a leading separator.
-    const nowPlayingParts = [data.college, data.major, HONORS_LABELS[data.honors_level]];
+    const nowPlayingParts = [data.major, data.college];
     nowPlayingMeta.textContent = nowPlayingParts.filter(Boolean).join(' — ');
 
     // Highlight active row

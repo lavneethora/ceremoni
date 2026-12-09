@@ -510,6 +510,7 @@ async def scan_card(
         "id": student.id,
         "typed_name": student.typed_name,
         "major": effective_major(entry, student),
+        "college": effective_college(student),
         "honors_level": entry.honors_level,
         "position": position,
         "already_played": already_played,
