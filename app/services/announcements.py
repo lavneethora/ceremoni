@@ -252,6 +252,16 @@ async def _run(session_id: str) -> None:
                         }
                     )
                     continue
+                if _ipa_for(e.student) is None:
+                    # Nothing to speak, so nothing to ask Azure for, and no
+                    # throttle pause either. No recording at all is expected
+                    # and already counted on screen; a recording that gave no
+                    # pronunciation needs someone to look at it.
+                    if e.student.recordings:
+                        _progress[session_id]["failed"].append(
+                            {"name": e.student.typed_name, "message": "Recording could not be processed"}
+                        )
+                    continue
                 todo.append((e.id, e.student.typed_name))
         # Each entry gets its own session so one failure cannot affect the others
         for i, (entry_id, name) in enumerate(todo):
