@@ -1,5 +1,6 @@
 """Which major is announced, when a clip goes stale, and what gets generated."""
 
+import asyncio
 import os
 
 import pytest
@@ -181,6 +182,8 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
         await db.commit()
     no_recording = await add_student("Quinn Example")
     await add_entry(session_id, no_recording, major="Biology")
+    unusable = await add_student("Sol Example", ipa="")
+    await add_entry(session_id, unusable, major="Biology")
     no_honors = await add_student("Rae Example", ipa="ˈreɪ")
     await add_entry(session_id, no_honors, major="Biology", honors=None)
 
@@ -193,11 +196,35 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
     assert "honors" not in markup
 
     # Never a clip read off the spelling: no pronunciation means no clip.
-    assert "Recording could not be processed" in failed["Quinn Example"]
+    assert "Quinn Example" not in failed  # never submitted: expected, not a failure
     assert (await _entry_for(session_id, no_recording)).announcement_audio_path is None
+    assert "Recording could not be processed" in failed["Sol Example"]
+    assert (await _entry_for(session_id, unusable)).announcement_audio_path is None
     assert failed["Rae Example"] == "needs an honors level on the roster"
     assert (await _entry_for(session_id, no_honors)).announcement_audio_path is None
     assert len(azure) == 1  # Azure was only ever asked about the one that had a pronunciation
+
+
+@db_test
+async def test_students_without_a_recording_do_not_slow_the_run_down(azure, monkeypatch):
+    pauses = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds, *a):
+        pauses.append(seconds)
+        await real_sleep(0)
+
+    session_id = await make_session()
+    ready = await add_student("Pat Example", ipa="ˈpæt")
+    await add_entry(session_id, ready, major="Biology")
+    for n in range(5):
+        await add_entry(session_id, await add_student(f"Nobody {n}"), major="Biology")
+    monkeypatch.setattr(announcements, "THROTTLE_SECONDS", 4.0)
+    monkeypatch.setattr(announcements.asyncio, "sleep", sleep)
+
+    await _generate(session_id)
+
+    assert len(azure) == 1 and 4.0 not in pauses
 
 
 @db_test
