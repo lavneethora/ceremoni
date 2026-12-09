@@ -1,11 +1,23 @@
 import asyncio
+import io
+import subprocess
 from xml.sax.saxutils import escape, quoteattr
 
 import azure.cognitiveservices.speech as speechsdk
+from pydub import AudioSegment
+from pydub.silence import detect_leading_silence
 
 from app.config import settings
 
 SSML_OPEN = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="en-US">'
+
+
+# The voice ignores a speed setting on a name it is given the sounds for, so
+# the name is slowed after it is spoken. 1.0 is the old speed, 0.8 is 20%
+# slower. The major and the college are left as they were.
+NAME_TEMPO = 0.8
+PAUSE_AFTER_NAME_MS = 250  # plus a little breathing room kept at each cut, so about a third of a second
+_KEEP_MS = 40
 
 
 class NoPronunciation(Exception):
@@ -41,13 +53,14 @@ def name_markup(name: str, ipa: str) -> str:
     return f"<phoneme alphabet=\"ipa\" ph={quoteattr(ipa)}>{escape(name)}</phoneme>"
 
 
-def announcement_markup(name: str, ipa: str, major: str | None, college: str | None) -> str:
-    parts = [name_markup(name, ipa)]
+def tail_markup(major: str | None, college: str | None) -> str | None:
+    """What follows the name: the major, a short pause, then the college."""
+    parts = []
     if major:
-        parts.append('<break time="350ms"/>' + escape(major))
+        parts.append(escape(major))
     if college:
-        parts.append('<break time="250ms"/>' + escape(college))
-    return "".join(parts)
+        parts.append(('<break time="250ms"/>' if parts else "") + escape(college))
+    return "".join(parts) or None
 
 
 def build_ssml(inner: str) -> str:
@@ -102,4 +115,38 @@ def _generate_announcement_sync(
     cleaned = clean_ipa(ipa) if ipa else None
     if not cleaned:
         raise NoPronunciation("Recording could not be processed: no pronunciation available")
-    return _speak(announcement_markup(name, cleaned, major, college))
+    name_audio = _speak(name_markup(name, cleaned))
+    tail = tail_markup(major, college)
+    if not tail:
+        return _slow(name_audio, NAME_TEMPO)  # no pause to trim, nothing follows
+    return _join(name_audio, _speak(tail))
+
+
+def _slow(mp3: bytes, tempo: float) -> bytes:
+    """The same audio at another speed and the same pitch."""
+    done = subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-filter:a", f"atempo={tempo}",
+         "-f", "mp3", "-b:a", "32k", "pipe:1"],
+        input=mp3, capture_output=True, timeout=60,
+    )
+    if done.returncode != 0 or not done.stdout:
+        raise RuntimeError("Could not slow the name down: " + done.stderr.decode(errors="replace")[:200])
+    return done.stdout
+
+
+def _trim(clip: AudioSegment) -> AudioSegment:
+    """Cut the silence off both ends. A clip spoken on its own comes with
+    about a second of quiet after it, which is a long gap in the middle of
+    an announcement."""
+    start = detect_leading_silence(clip, silence_threshold=-45)
+    end = detect_leading_silence(clip.reverse(), silence_threshold=-45)
+    return clip[max(start - _KEEP_MS, 0): len(clip) - max(end - _KEEP_MS, 0)]
+
+
+def _join(name_mp3: bytes, tail_mp3: bytes) -> bytes:
+    """The slowed name, a pause, then the rest, as one clip."""
+    name = _trim(AudioSegment.from_file(io.BytesIO(_slow(name_mp3, NAME_TEMPO)), format="mp3"))
+    tail = _trim(AudioSegment.from_file(io.BytesIO(tail_mp3), format="mp3"))
+    out = io.BytesIO()
+    (name + AudioSegment.silent(PAUSE_AFTER_NAME_MS) + tail).export(out, format="mp3", bitrate="32k")
+    return out.getvalue()
