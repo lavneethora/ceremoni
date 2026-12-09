@@ -71,7 +71,7 @@ async def _state(session_id):
     [
         ("Pat Example", "pat@ttu.edu", "pat@ttu.edu"),
         ("Pat Q Example", "PAT@ttu.edu", ""),  # a middle name, and capitals
-        ("Pat Different", "pat@ttu.edu", ""),  # one word agreeing is enough
+        ("Pat Different", "pat@ttu.edu", "pat@ttu.edu"),  # their own account: one word will do
         ("Pat Example", "pat.personal@mail.com", "pat@ttu.edu"),  # the sender's address
         ("Pat Example", "pat@ttu.edu", "organizer@ttu.edu"),  # filled in for them
     ],
@@ -86,6 +86,28 @@ def test_a_late_submission_takes_its_roster_place(form, submitted_name, typed, s
 
         assert result["synced"] == 1
         assert await _state(session_id) == [("Pat Example", True, 1)]
+
+    check()
+
+
+@pytest.mark.parametrize(
+    "typed, sender",
+    [
+        ("pat@ttu.edu", ""),  # only typed, so only a claim
+        ("pat@ttu.edu", "other@ttu.edu"),  # someone else typing Pat's address
+        ("", "pat@ttu.edu"),
+        ("pat.personal@mail.com", "pat@ttu.edu"),
+    ],
+)
+def test_a_shared_first_name_is_not_enough_without_their_own_address(form, typed, sender):
+    @db_test
+    async def check():
+        session_id = await _roster(("Pat Example", "pat@ttu.edu"))
+        form.append(["1", "Pat Different", typed, sender])
+
+        await forms_sync.sync("token", session_id=session_id)
+
+        assert await _state(session_id) == [("Pat Different", False, 1), ("Pat Example", True, 0)]
 
     check()
 

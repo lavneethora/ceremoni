@@ -404,18 +404,28 @@ def _name_words(value: str) -> set[str]:
 def _stubs_by_email(row, col_index, stubs_by_email) -> list:
     """Roster records without a submission whose email this row carries.
 
-    The typed address is tried first, then the one Microsoft recorded for
-    whoever sent the form. At least one word of the name has to agree, so a
-    form filled in for someone else cannot claim the sender's own place.
+    A typed address is only a claim, as an R number is, so the last names
+    have to agree. The one exception: the signed in account typed its own
+    address, which Microsoft vouches for, so any word of the name will do
+    (a double surname is often shortened). A form filled in for someone
+    else never counts as that.
     """
-    submitted = _name_words(_get_row_value(row, col_index, "name"))
-    for field in ("email", "submitter_email"):
-        address = _get_row_value(row, col_index, field).lower()
-        found = [
-            stub
-            for stub in (stubs_by_email.get(address, []) if address else [])
-            if submitted & _name_words(stub.typed_name)
-        ]
+    from app.services.roster_import import normalize_name
+
+    name = _get_row_value(row, col_index, "name")
+    typed = _get_row_value(row, col_index, "email").lower()
+    sender = _get_row_value(row, col_index, "submitter_email").lower()
+    own_address = bool(typed) and typed == sender
+
+    def agrees(stub) -> bool:
+        if own_address:
+            return bool(_name_words(name) & _name_words(stub.typed_name))
+        submitted = normalize_name(name).split()
+        on_roster = normalize_name(stub.typed_name or "").split()
+        return bool(submitted and on_roster) and submitted[-1] == on_roster[-1]
+
+    for address in (typed, sender):
+        found = [s for s in stubs_by_email.get(address, []) if agrees(s)] if address else []
         if found:
             return found
     return []
