@@ -154,6 +154,9 @@ def azure(monkeypatch):
         return b"mp3:" + markup.encode()
 
     monkeypatch.setattr(tts_generator, "_speak", speak)
+    # The real slowing and joining need ffmpeg and are tested on their own
+    monkeypatch.setattr(tts_generator, "_slow", lambda audio, tempo: audio)
+    monkeypatch.setattr(tts_generator, "_join", lambda name, tail: name + b"|" + tail)
     monkeypatch.setattr(announcements, "THROTTLE_SECONDS", 0)
     return spoken
 
@@ -191,9 +194,10 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
 
     entry = await _entry_for(session_id, good)
     assert announcement_state(entry, entry.student) == "ready"
-    markup = azure[0]
-    assert 'ph="ˈpæt"' in markup and "Biology and Chemistry" in markup and "College of Arts" in markup
-    assert "honors" not in markup
+    name_markup, tail_markup = azure[0], azure[1]
+    assert 'ph="ˈpæt"' in name_markup and "Biology" not in name_markup
+    assert "Biology and Chemistry" in tail_markup and "College of Arts" in tail_markup
+    assert "honors" not in name_markup + tail_markup
 
     # Never a clip read off the spelling: no pronunciation means no clip.
     assert "Quinn Example" not in failed  # never submitted: expected, not a failure
@@ -202,7 +206,7 @@ async def test_generation_makes_a_clip_for_those_who_can_have_one_and_says_why_f
     assert (await _entry_for(session_id, unusable)).announcement_audio_path is None
     assert failed["Rae Example"] == "needs an honors level on the roster"
     assert (await _entry_for(session_id, no_honors)).announcement_audio_path is None
-    assert len(azure) == 1  # Azure was only ever asked about the one that had a pronunciation
+    assert len(azure) == 2  # only the one with a pronunciation was spoken: its name, then the rest
 
 
 @db_test
@@ -219,12 +223,12 @@ async def test_students_without_a_recording_do_not_slow_the_run_down(azure, monk
     await add_entry(session_id, ready, major="Biology")
     for n in range(5):
         await add_entry(session_id, await add_student(f"Nobody {n}"), major="Biology")
-    monkeypatch.setattr(announcements, "THROTTLE_SECONDS", 4.0)
+    monkeypatch.setattr(announcements, "THROTTLE_SECONDS", 7.0)
     monkeypatch.setattr(announcements.asyncio, "sleep", sleep)
 
     await _generate(session_id)
 
-    assert len(azure) == 1 and 4.0 not in pauses
+    assert len(azure) == 2 and 7.0 not in pauses
 
 
 @db_test
@@ -255,4 +259,4 @@ async def test_a_current_clip_is_not_generated_again(azure):
     await _generate(session_id)
     await _generate(session_id)
 
-    assert len(azure) == 1
+    assert len(azure) == 2  # one clip, spoken as a name and the rest, and not again

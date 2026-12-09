@@ -4,9 +4,13 @@ If there is no real pronunciation there is no clip, and the voice is never
 asked. Nothing here calls OpenAI or Azure.
 """
 
+import io
+import shutil
 import xml.etree.ElementTree as ET
 
 import pytest
+from pydub import AudioSegment
+from pydub.generators import Sine
 
 from app.services import phonetic_converter, tts_generator
 from app.services.phonetic_converter import _extract_ipa, _looks_like_ipa
@@ -31,20 +35,58 @@ def test_an_announcement_without_a_pronunciation_never_reaches_the_voice(ipa, mo
 
 
 def test_names_and_majors_are_escaped_so_the_markup_stays_well_formed():
-    markup = tts_generator.announcement_markup(
-        'Ann & Bob <O"Neil>', "ˈæn", "History", "Arts & Sciences"
-    )
-    root = ET.fromstring(tts_generator.build_ssml(markup))
-    text = "".join(root.itertext())
-    assert 'Ann & Bob <O"Neil>' in text and "Arts & Sciences" in text
-    phoneme = next(e for e in root.iter() if e.tag.endswith("phoneme"))
+    name = tts_generator.name_markup('Ann & Bob <O"Neil>', "ˈæn")
+    tail = tts_generator.tail_markup("History", "Arts & Sciences")
+    for markup in (name, tail):
+        root = ET.fromstring(tts_generator.build_ssml(markup))
+        text = "".join(root.itertext())
+        assert text in ('Ann & Bob <O"Neil>', "HistoryArts & Sciences")
+    phoneme = next(e for e in ET.fromstring(tts_generator.build_ssml(name)).iter() if e.tag.endswith("phoneme"))
     assert phoneme.attrib["ph"] == "ˈæn"
 
 
-def test_the_announcement_is_name_then_major_then_college():
-    markup = tts_generator.announcement_markup("Pat Example", "ˈpæt", "Computer Science", "College of Engineering")
-    assert markup.index("Pat Example") < markup.index("Computer Science") < markup.index("College of Engineering")
-    assert "honors" not in markup
+@pytest.mark.parametrize(
+    "major, college, expected",
+    [
+        ("Computer Science", "College of Engineering", "Computer Science<break time=\"250ms\"/>College of Engineering"),
+        ("Computer Science", None, "Computer Science"),
+        (None, "College of Engineering", "College of Engineering"),
+        (None, None, None),
+    ],
+)
+def test_what_follows_the_name_is_the_major_then_the_college(major, college, expected):
+    assert tts_generator.tail_markup(major, college) == expected
+
+
+def test_the_announcement_says_the_name_first_then_the_rest_and_never_the_honors(monkeypatch):
+    spoken = []
+    monkeypatch.setattr(tts_generator, "_speak", lambda markup: spoken.append(markup) or b"mp3")
+    monkeypatch.setattr(tts_generator, "_join", lambda name, tail: name + tail)
+
+    tts_generator._generate_announcement_sync("Pat Example", "ˈpæt", "Computer Science", "College of Engineering")
+
+    assert "Pat Example" in spoken[0] and "Computer Science" not in spoken[0]
+    assert "Computer Science" in spoken[1] and "College of Engineering" in spoken[1]
+    assert not any("honors" in markup for markup in spoken)
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_only_the_name_is_slowed_down():
+    def tone(ms):
+        buf = io.BytesIO()
+        Sine(300).to_audio_segment(duration=ms).export(buf, format="mp3", bitrate="32k")
+        return buf.getvalue()
+
+    def length(mp3):
+        return len(AudioSegment.from_file(io.BytesIO(mp3), format="mp3"))
+
+    name, tail = tone(2000), tone(3000)
+    joined = tts_generator._join(name, tail)
+
+    slowed_name = 2000 / tts_generator.NAME_TEMPO
+    expected = slowed_name + tts_generator.PAUSE_AFTER_NAME_MS + 3000
+    assert abs(length(joined) - expected) < 250  # the rest keeps its own length
+    assert length(joined) > 2000 + tts_generator.PAUSE_AFTER_NAME_MS + 3000 + 300  # and the name is longer
 
 
 def test_stress_marks_survive_cleaning_but_stray_delimiters_do_not():

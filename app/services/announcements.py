@@ -21,13 +21,13 @@ from app.models import SessionEntry, Student
 from app.services import tts_generator
 from app.services.storage import storage
 
-TEMPLATE_VERSION = 2
+TEMPLATE_VERSION = 3  # 3: the name is spoken slower
 # Not spoken: highest honors walk first, then honors. Still what a roster
 # entry is checked against, and what the printed card says.
 HONORS_PHRASES = {"honors": "with honors", "highest_honors": "with highest honors"}
 
-# About 15 requests a minute, under the Azure free tier limit
-THROTTLE_SECONDS = 4.0
+# About 15 requests a minute, under the Azure free tier limit (two per clip)
+THROTTLE_SECONDS = 7.0  # two Azure calls per clip
 RETRY_WAITS = (15, 30, 60)
 
 _running: set[str] = set()
