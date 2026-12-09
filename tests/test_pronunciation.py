@@ -45,6 +45,34 @@ def test_names_and_majors_are_escaped_so_the_markup_stays_well_formed():
     assert phoneme.attrib["ph"] == "ˈæn"
 
 
+def test_the_first_name_is_set_apart_with_a_slight_pause():
+    markup = tts_generator.name_markup("Maria Huerta", "ˈmɑːriə ˈwɛrtə")
+    root = ET.fromstring(tts_generator.build_ssml(markup))
+    kinds = [e.tag.split("}")[-1] for e in root.iter() if e.tag.split("}")[-1] in ("phoneme", "break")]
+    assert kinds == ["phoneme", "break", "phoneme"]
+    phonemes = [e for e in root.iter() if e.tag.endswith("phoneme")]
+    assert [(p.text, p.attrib["ph"]) for p in phonemes] == [("Maria", "ˈmɑːriə"), ("Huerta", "ˈwɛrtə")]
+
+
+def test_everything_after_the_first_name_stays_together():
+    markup = tts_generator.name_markup("Ana Maria Lopez", "ˈɑːnə məˈriə ˈloʊpɛz")
+    phonemes = [e for e in ET.fromstring(tts_generator.build_ssml(markup)).iter() if e.tag.endswith("phoneme")]
+    assert [(p.text, p.attrib["ph"]) for p in phonemes] == [("Ana", "ˈɑːnə"), ("Maria Lopez", "məˈriə ˈloʊpɛz")]
+
+
+@pytest.mark.parametrize(
+    "name, ipa",
+    [
+        ("Cher", "ˈʃɛr"),  # one word: nothing to set apart
+        ("Maria Huerta", "ˈmɑːriəˈwɛrtə"),  # sounds not split per word: left as heard
+        ("Maria Huerta", "ˈmɑːriə ˈwɛr tə"),  # more runs than words: left as heard
+    ],
+)
+def test_a_name_whose_sounds_do_not_line_up_with_its_words_is_left_alone(name, ipa):
+    markup = tts_generator.name_markup(name, ipa)
+    assert "<break" not in markup and markup.count("<phoneme") == 1
+
+
 @pytest.mark.parametrize(
     "major, college, expected",
     [

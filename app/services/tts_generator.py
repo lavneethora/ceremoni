@@ -16,6 +16,9 @@ SSML_OPEN = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xm
 # the name is slowed after it is spoken. 1.0 is the old speed, 0.8 is 20%
 # slower. The major and the college are left as they were.
 NAME_TEMPO = 0.8
+# A slight pause after the first name, before the rest of it. It is said at
+# normal speed and then slowed with the name, so it ends up a little longer.
+NAME_WORD_PAUSE_MS = 120
 PAUSE_AFTER_NAME_MS = 250  # plus a little breathing room kept at each cut, so about a third of a second
 _KEEP_MS = 40
 
@@ -50,7 +53,20 @@ def name_markup(name: str, ipa: str) -> str:
     """
     if not ipa:
         raise NoPronunciation("Recording could not be processed: no pronunciation available")
-    return f"<phoneme alphabet=\"ipa\" ph={quoteattr(ipa)}>{escape(name)}</phoneme>"
+
+    def tag(text: str, sounds: str) -> str:
+        return f"<phoneme alphabet=\"ipa\" ph={quoteattr(sounds)}>{escape(text)}</phoneme>"
+
+    words, sounds = name.split(), ipa.split()
+    if len(words) >= 2 and len(words) == len(sounds):
+        # The recording gave one run of sounds per word, so the first name can
+        # be set apart. Anything else is left exactly as it was heard.
+        return (
+            tag(words[0], sounds[0])
+            + f'<break time="{NAME_WORD_PAUSE_MS}ms"/>'
+            + tag(" ".join(words[1:]), " ".join(sounds[1:]))
+        )
+    return tag(name, ipa)
 
 
 def tail_markup(major: str | None, college: str | None) -> str | None:
