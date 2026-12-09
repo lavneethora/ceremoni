@@ -23,6 +23,17 @@ HONORS = {
 }
 
 
+# The names the Honors College uses when it writes out an announcement
+SHORT_COLLEGES = {
+    "whitacre": "Whitacre College of Engineering",
+    "talkington": "Talkington College of Visual and Performing Arts",
+}
+
+
+def short_college(name):
+    return next((short for word, short in SHORT_COLLEGES.items() if word in name.lower()), name)
+
+
 def norm(text):
     return re.sub(r"[\s_\-]+", " ", (text or "").strip().lower())
 
@@ -139,7 +150,8 @@ def main():
 
         def cell(kind):
             i = columns.get(kind)
-            return re.sub(r"\s+", " ", row[i]).strip() if i is not None and i < len(row) else ""
+            value = re.sub(r"\s+", " ", row[i]).strip() if i is not None and i < len(row) else ""
+            return short_college(value) if kind in ("college", "college_2") else value
 
         name = cell("full") or " ".join(p for p in (cell("first"), cell("middle"), cell("last")) if p)
         if not name:
