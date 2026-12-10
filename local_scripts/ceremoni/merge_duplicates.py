@@ -85,8 +85,9 @@ async def main() -> None:
                 Student.r_number,
                 Student.email,
                 Student.ms_form_response_id,
+                Student.college,
             ))).all()
-            recordings = (await db.execute(select(
+            recordings =(await db.execute(select(
                 Recording.id,
                 Recording.student_id,
                 Recording.original_audio_url,
@@ -99,7 +100,8 @@ async def main() -> None:
                 SessionEntry.student_id,
                 SessionEntry.honors_level,
                 SessionEntry.major,
-                SessionEntry.seat_position,
+                SessionEntry.major_2,
+                SessionEntry.announce_order,
                 SessionEntry.announcement_key,
                 SessionEntry.announcement_audio_path,
             ))).all()
@@ -131,7 +133,11 @@ async def main() -> None:
     print(f"\n{len(students)} students, {len(groups)} duplicate group(s)")
 
     # What to do, worked out and printed before anything is written.
-    INHERITED = ("honors_level", "major", "seat_position", "announcement_key", "announcement_audio_path")
+    INHERITED = ("honors_level", "major", "major_2", "announce_order", "announcement_key", "announcement_audio_path")
+    # The college is on the student, not the roster entry, so it would go
+    # with a deleted roster record. The roster's college is the one that is
+    # announced, so the record kept takes it.
+    set_college: list[tuple[str, str, str]] = []         # keeper id, college, name
     move_entries: list[tuple[str, str, str]] = []        # entry id, to student, label
     fill_entries: list[tuple[str, dict, str]] = []       # keeper entry id, values, why
     drop_entries: list[tuple[str, str]] = []             # entry id, why
@@ -154,7 +160,7 @@ async def main() -> None:
                 mine = keeper_entries.get(e.session_id)
                 if mine is None:
                     # The roster entry moves intact, which is how a stub's
-                    # honors level, major and seat reach the record kept.
+                    # honors level, majors and announce order reach the record kept.
                     move_entries.append((e.id, keeper.id, label))
                     keeper_entries[e.session_id] = e
                     continue
@@ -174,6 +180,13 @@ async def main() -> None:
                 for u in (r.original_audio_url, r.cleaned_audio_url, r.generated_audio_url):
                     if u:
                         orphaned_audio.append(u)
+
+            if (
+                not (loser.ms_form_response_id or "").strip()
+                and (loser.college or "").strip()
+                and loser.college != keeper.college
+            ):
+                set_college.append((keeper.id, loser.college, keeper.typed_name))
 
             drop_students.append((loser.id, loser.typed_name, loser.ms_form_response_id or "-"))
 
@@ -217,6 +230,10 @@ async def main() -> None:
         print("\nFields taken from the entry being removed:")
         for entry_id, _, why in fill_entries:
             print(f"  {_short(entry_id)}  {why}")
+    if set_college:
+        print("\nCollege taken from the roster record:")
+        for student_id, college, name in set_college:
+            print(f"  {_short(student_id)}  {name}: {college}")
     if drop_entries:
         print("\nRoster entries that go:")
         for entry_id, why in drop_entries:
@@ -232,7 +249,7 @@ async def main() -> None:
     # report would then describe something that no longer exists.
     async with Session() as db:
         # Remove the duplicate entries before copying anything off them. A
-        # seat is unique per session, so taking the seat while the entry that
+        # announce order is unique per session, so taking it while the entry that
         # holds it is still there breaks the constraint and rolls the whole
         # merge back. The values were read into the plan already.
         if drop_entries:
@@ -247,6 +264,8 @@ async def main() -> None:
             await db.execute(
                 update(SessionEntry).where(SessionEntry.id == entry_id).values(student_id=to_student)
             )
+        for student_id, college, _ in set_college:
+            await db.execute(update(Student).where(Student.id == student_id).values(college=college))
         if drop_recordings:
             await db.execute(delete(Recording).where(Recording.id.in_(drop_recordings)))
         # Entries belonging to a student being deleted go too. ON DELETE
