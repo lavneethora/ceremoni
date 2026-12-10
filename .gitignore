@@ -30,3 +30,6 @@ handoff.md
 
 # Test runs
 .pytest_cache/
+
+# Notes for the assistant, not for GitHub
+.claude/
