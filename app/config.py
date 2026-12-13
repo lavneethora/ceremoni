@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     supabase_service_key: str = ""
     supabase_bucket: str = "ceremoni-audio"
 
+    # Where the public website's pages are. Empty means the `site` folder.
+    site_dir: str = ""
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 
