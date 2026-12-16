@@ -235,8 +235,6 @@ async def _find_audio_files(client, headers, folder_name):
                             }
 
         print(f"Forms sync: Found {len(audio_files)} audio files in OneDrive Forms folder")
-        for k, v in audio_files.items():
-            print(f"  {k} (in folder: {v['parent_folder']})")
 
     except Exception as e:
         print(f"Forms sync: Error scanning audio files: {e}")
@@ -252,7 +250,7 @@ async def _download_audio(client, headers, audio_info):
             if resp.status_code == 200 and len(resp.content) > 100:
                 return resp.content
         except Exception as e:
-            print(f"Forms sync: Direct download failed: {e}")
+            print(f"Forms sync: Direct download failed: {type(e).__name__}")
 
     try:
         resp = await client.get(
@@ -263,7 +261,7 @@ async def _download_audio(client, headers, audio_info):
         if resp.status_code == 200 and len(resp.content) > 100:
             return resp.content
     except Exception as e:
-        print(f"Forms sync: Graph download failed: {e}")
+        print(f"Forms sync: Graph download failed: {type(e).__name__}")
 
     return None
 
@@ -298,7 +296,7 @@ async def _fetch_audio_for_row(client, headers, voice_cell, response_id, audio_f
                     audio_content = audio_resp.content
                     print(f"Forms sync: Downloaded audio from direct URL ({len(audio_content)} bytes)")
         except Exception as e:
-            print(f"Forms sync: Cell URL download failed: {e}")
+            print(f"Forms sync: Cell URL download failed: {type(e).__name__}")
 
     # Method 2: Match by response ID in the OneDrive folder structure
     if not audio_content and audio_files:
@@ -588,8 +586,8 @@ async def sync(
                         on_roster = normalize_name(stubs[0].typed_name or "").split()
                         if not submitted or not on_roster or submitted[-1] != on_roster[-1]:
                             print(
-                                f"Forms sync: R number {r_number} is on the roster as "
-                                f"{stubs[0].typed_name!r} but was submitted as "
+                                f"Forms sync: an R number on the roster for "
+                                f"{stubs[0].typed_name!r} was submitted as "
                                 f"{_get_row_value(row, col_index, 'name')!r}. Last names differ, "
                                 "so not adopting. Check for a mistyped R number."
                             )
@@ -683,7 +681,6 @@ async def sync(
                 enroll_ids.add(student.id)
 
                 voice_cell = _get_row_value(row, col_index, "voice_recording")
-                print(f"Forms sync: Voice cell for {student.typed_name}: '{voice_cell[:100] if voice_cell else '(empty)'}'")
 
                 audio_content, audio_ext = await _fetch_audio_for_row(
                     client, headers, voice_cell, response_id, audio_files, len(data_rows)
@@ -799,7 +796,6 @@ async def reprocess_single_student(access_token: str, student_id: str):
 
             audio_files = await _find_audio_files(client, headers, src.folder)
             voice_cell = _get_row_value(target_row, col_index, "voice_recording")
-            print(f"Forms sync (reprocess): Voice cell for {student.typed_name}: '{voice_cell[:100] if voice_cell else '(empty)'}'")
 
             audio_content, audio_ext = await _fetch_audio_for_row(
                 client, headers, voice_cell, raw_response_id, audio_files, len(data_rows)

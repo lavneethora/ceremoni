@@ -3,8 +3,9 @@ Find audio in storage that nothing in the database points at any more.
 
 Deleting a student row does not touch their audio, and nothing else reconciles
 the two, so files accumulate: a bucket holding 24 students' recordings was
-found with 295 files in it, including ten copies of one recording. This finds
-what is unreferenced and, when asked, removes it.
+found with 295 files in it, including ten copies of one recording. This reads
+what the database names and what the bucket holds, and
+local_scripts/ceremoni/cleanup_storage.py compares the two and removes.
 
 Works off the database as the source of truth: a file is orphaned when no
 recording and no session entry names it.
@@ -18,7 +19,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models import Recording, SessionEntry
-from app.services.storage import storage
 
 PREFIX = "supabase://"
 LIST_ATTEMPTS = 3
@@ -82,29 +82,3 @@ def _stored_keys() -> list[str]:
                 if item.get("id") is not None:
                     keys.append(f"{folder}/{item['name']}")
     return keys
-
-
-async def find_orphans(db: AsyncSession) -> list[str]:
-    """Storage keys that no database row points at."""
-    referenced = await _referenced_keys(db)
-    return sorted(key for key in _stored_keys() if key not in referenced)
-
-
-async def delete_orphans(db: AsyncSession, dry_run: bool = True) -> dict:
-    """Report unreferenced audio, and delete it unless this is a dry run."""
-    orphans = await find_orphans(db)
-    deleted = 0
-    if not dry_run:
-        for key in orphans:
-            try:
-                if await storage.delete_from_path(PREFIX + key):
-                    deleted += 1
-            except Exception as e:
-                print(f"Storage cleanup: could not delete {key}: {e}")
-    return {
-        "status": "ok",
-        "dry_run": dry_run,
-        "orphans": len(orphans),
-        "deleted": deleted,
-        "files": orphans[:100],
-    }

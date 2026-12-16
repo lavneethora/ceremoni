@@ -229,6 +229,21 @@ _FAILS_BY_ACCOUNT: dict[str, list[float]] = {}
 _FAILS_BY_ADDRESS: dict[str, list[float]] = {}
 
 
+def client_address(request: Request) -> str:
+    """The visitor's address, preferably from something the visitor cannot choose.
+
+    Render sits behind Cloudflare, which sets CF-Connecting-IP to the address
+    that connected to it. Check the "Sign-in failed from" log line after a
+    change of host to be sure that still holds.
+    request.client.host is not used first: with the proxy headers setting in
+    the Dockerfile it is the start of X-Forwarded-For, which the sender writes.
+    """
+    address = (request.headers.get("cf-connecting-ip") or "").strip()
+    if address:
+        return address
+    return request.client.host if request.client else "unknown"
+
+
 def _fresh(store: dict, key: str, now: float) -> list[float]:
     times = [t for t in store.get(key, []) if now - t < FAIL_WINDOW_SECONDS]
     if times:
@@ -313,9 +328,5 @@ def require_admin(request: Request):
 
 # Dependency forms, for routers that declare access in the decorator rather
 # than by calling a guard in the body.
-def admin_only(request: Request):
-    return require_role(request, ROLE_ADMIN)
-
-
 def admin_or_reader(request: Request):
     return require_role(request, ROLE_ADMIN, ROLE_READER)

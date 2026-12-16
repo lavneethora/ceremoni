@@ -9,7 +9,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from app.config import settings
 from app.db import async_session, init_db
-from app.api.routes import reader_router, router
+from app.api.routes import router
 from app.api.admin_routes import router as admin_router
 from app.auth import admin_or_reader, require_admin
 
@@ -29,7 +29,11 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Ceremoni", version="0.1.0", lifespan=lifespan)
+# No /docs, /redoc or /openapi.json: they hand anyone a list of every admin address
+app = FastAPI(
+    title="Ceremoni", version="0.1.0", lifespan=lifespan,
+    docs_url=None, redoc_url=None, openapi_url=None,
+)
 
 _session_secret = settings.session_secret or settings.ms_client_secret
 if not _session_secret:
@@ -105,7 +109,6 @@ app.add_middleware(
 )
 
 app.include_router(router)
-app.include_router(reader_router)
 app.include_router(admin_router)
 
 # Static files and templates

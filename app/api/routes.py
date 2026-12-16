@@ -2,19 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import admin_only, admin_or_reader
+from app.auth import admin_or_reader
 from app.db import get_session
 from app.models import Recording, SessionEntry
 from app.services.storage import storage
 
-# Audio playback. This router is admin only, and anything added to it
-# inherits that without anyone having to remember.
-#
-# A route-level dependency does not replace a router-level one, both run, so
-# the one thing the machine at the stage needs lives on its own router rather
-# than trying to widen a route out of this one.
-router = APIRouter(dependencies=[Depends(admin_only)])
-reader_router = APIRouter(dependencies=[Depends(admin_or_reader)])
+# Audio playback, for admins and for the machine at the stage. Both kinds of
+# clip live here: a college based session plays a recording's clip, a roster
+# session plays an announcement, and the reader account has to hear either.
+router = APIRouter(dependencies=[Depends(admin_or_reader)])
 
 
 @router.get("/audio/{recording_id}")
@@ -38,7 +34,7 @@ async def get_audio(
     return FileResponse(rec.generated_audio_url, media_type="audio/mpeg", filename="ceremony_audio.mp3")
 
 
-@reader_router.get("/audio/announcement/{entry_id}")
+@router.get("/audio/announcement/{entry_id}")
 async def get_announcement_audio(
     entry_id: str,
     session: AsyncSession = Depends(get_session),
