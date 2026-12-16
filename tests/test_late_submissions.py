@@ -142,3 +142,24 @@ async def test_syncing_again_changes_nothing(form):
 
     assert again["synced"] == 0 and again["skipped"] == 1
     assert await _state(session_id) == [("Pat Example", True, 1)]
+
+
+def test_the_log_never_carries_an_r_number_or_a_recording_link(form, monkeypatch, capsys):
+    monkeypatch.setitem(COLUMNS, "r_number", 4)
+    monkeypatch.setitem(COLUMNS, "voice_recording", 5)
+
+    @db_test
+    async def check():
+        session_id = await make_session()
+        async with async_session() as db:
+            rows = "Name,R Number,Honors,Major 1,College 1\nPat Example,R00000001,Honors,Biology,Arts\n"
+            await import_roster(db, session_id, rows.encode())
+        # A different last name on that R number is the case that gets logged
+        form.append(["1", "Sam Poe", "", "", "R00000001", "https://files.example/sam-voice.m4a"])
+
+        await forms_sync.sync("token", session_id=session_id)
+
+    check()
+    out = capsys.readouterr().out
+    assert "was submitted as" in out, "the case that used to log the number did not happen"
+    assert "R00000001" not in out and "files.example" not in out

@@ -11,6 +11,7 @@ from app.auth import (
     get_admin_token,
     require_admin,
     clear_failures,
+    client_address,
     record_failure,
     require_role,
     take_flow,
@@ -41,7 +42,6 @@ from app.services.config_loader import (
     known_session,
 )
 from app.services.roster_import import RosterImportError, clear_roster, import_roster
-from app.services.storage_cleanup import delete_orphans
 from app.services.announce_order import (
     AnnounceOrderConflict,
     assign_announce_order,
@@ -140,7 +140,7 @@ async def login_local(
     username = (form.get("username") or "").strip().lower()
     password = form.get("password") or ""
 
-    client = request.client.host if request.client else "unknown"
+    client = client_address(request)
     if too_many_failures(username, client):
         # Refused before the hash, so guessing cannot be used to keep the
         # server busy either.
@@ -158,6 +158,9 @@ async def login_local(
         if account is None:
             verify_password(password, TIMING_DECOY)
         record_failure(username, client, account is not None)
+        # The address only, never the name typed: people type passwords into
+        # the name box by mistake
+        print(f"Sign-in failed from {client}")
         return RedirectResponse("/admin?failed=1", status_code=303)
 
     clear_failures(username, client)
@@ -535,23 +538,6 @@ async def session_announcement_status(
     require_admin(request)
     _require_roster_session(session_id)
     return await announcement_status(session, session_id)
-
-
-# --- Storage housekeeping ---
-
-@router.post("/api/storage/cleanup")
-async def cleanup_storage(
-    request: Request,
-    apply: bool = False,
-    session: AsyncSession = Depends(get_session),
-):
-    """Report audio no database row points at. Pass apply=true to delete it.
-
-    Deleting a student does not remove their recordings from storage, and
-    nothing else reconciles the two, so orphans build up over time.
-    """
-    require_admin(request)
-    return await delete_orphans(session, dry_run=not apply)
 
 
 # --- Forms Sync ---

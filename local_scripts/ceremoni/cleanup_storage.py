@@ -3,10 +3,9 @@
     python cleanup_storage.py
 
 Deleting a student does not remove their audio, and nothing reconciles the
-two, so files pile up. This is the same check the dashboard exposes at
-POST /admin/api/storage/cleanup, run from a terminal instead of a browser
-console, because deleting objects from a bucket cannot be undone and that
-is a poor thing to trigger with a pasted one-liner.
+two, so files pile up. It runs from a terminal, not from a web address,
+because deleting objects from a bucket cannot be undone and it has to be
+sure which database it is comparing against.
 
 It reports first and always waits for the word delete.
 
