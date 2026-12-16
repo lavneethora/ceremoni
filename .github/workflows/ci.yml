@@ -19,10 +19,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with:
-          # The public website is a submodule, and one test checks that none of
-          # the app's routes share a name with its pages.
-          submodules: true
 
       - uses: actions/setup-python@v5
         with:
