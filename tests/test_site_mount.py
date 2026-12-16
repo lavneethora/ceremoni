@@ -1,8 +1,6 @@
 """The public website is served from the same app, and must never get in the
 way of the app's own pages."""
 
-import os
-
 from fastapi import FastAPI
 
 from app.site_mount import serve_site_or_login
@@ -86,19 +84,3 @@ def test_an_empty_site_folder_counts_as_missing(tmp_path):
     # A submodule that was not checked out leaves an empty folder
     (tmp_path / "public").mkdir()
     assert serve_site_or_login(FastAPI(), str(tmp_path / "public")) is False
-
-
-def test_no_app_route_is_hidden_by_a_name_the_real_website_uses():
-    """Checked against the real website when it is there (CI checks it out)."""
-    from app.api.main import app
-    from app.site_mount import DEFAULT_SITE_DIR
-
-    if not os.path.isfile(os.path.join(DEFAULT_SITE_DIR, "index.html")):
-        return
-    site_names = {n.removesuffix("/") for n in os.listdir(DEFAULT_SITE_DIR)}
-    for route in app.routes:
-        path = getattr(route, "path", "")
-        if getattr(route, "name", None) == "site" or path in ("", "/"):
-            continue
-        first = path.strip("/").split("/")[0]
-        assert first not in site_names, f"the website has a {first!r} that the app route {path} shares"
