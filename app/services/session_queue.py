@@ -9,10 +9,8 @@ Sessions with `roster: true` take their students from session_entries, and
 their played flag lives on the entry, so it is scoped to the session rather
 than global.
 
-There was a third shape, `order: seating`, which announced only students
-who had taken a seat and read them in seat order. No ceremony used it and
-it is gone; the stage machine scans cards instead, which announces whoever
-is in front of it regardless of the order this returns.
+The stage machine scans cards, which announces whoever is in front of it
+regardless of the order this returns.
 """
 
 from dataclasses import dataclass
@@ -164,9 +162,6 @@ async def reset_session(db: AsyncSession, session_id: str) -> None:
     behind means a second run hands everyone their first run's position and
     the order read out is the order of the rehearsal, not of the day. The
     check-in time goes for the same reason.
-
-    Clearing the order was what clear_seating did, and it went with the
-    seating feature; nothing did it afterwards.
     """
     mode = get_session_mode(session_id)
     if mode.uses_entries:

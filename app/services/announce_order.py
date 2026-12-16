@@ -4,10 +4,6 @@ Allocating the order students are announced in.
 Scanning a card at the stage appends the next number, so the order is the
 order students arrive in. Numbers are only ever appended, so one already
 given out never changes under someone.
-
-This began as assigned seating, where a student's seat decided when they
-were read out, which is where the old names came from: the module was
-seating, the column seat_position, the function seat_student.
 """
 
 from datetime import datetime

@@ -537,8 +537,6 @@ async def session_announcement_status(
     return await announcement_status(session, session_id)
 
 
-# --- Seating: usher check-in ---
-
 # --- Storage housekeeping ---
 
 @router.post("/api/storage/cleanup")
@@ -556,41 +554,6 @@ async def cleanup_storage(
     return await delete_orphans(session, dry_run=not apply)
 
 
-# --- Debug: raw Excel data ---
-
-@router.get("/api/debug/excel")
-async def debug_excel(request: Request):
-    """Show raw Excel data so we can debug voice recording URLs."""
-    require_admin(request)
-    access_token = get_admin_token(request)
-    if not access_token:
-        raise HTTPException(401, "No access token")
-
-    import httpx
-    headers = {"Authorization": f"Bearer {access_token}"}
-    async with httpx.AsyncClient(timeout=60) as client:
-        workbook_name = "Ceremoni — Graduation Name Pronunciation.xlsx"
-        resp = await client.get(
-            f"https://graph.microsoft.com/v1.0/me/drive/root:/{workbook_name}",
-            headers=headers,
-        )
-        if resp.status_code != 200:
-            return {"error": f"Workbook not found: {resp.status_code}"}
-
-        workbook_id = resp.json()["id"]
-        range_url = (
-            f"https://graph.microsoft.com/v1.0/me/drive/items/{workbook_id}"
-            f"/workbook/worksheets('Sheet1')/usedRange"
-        )
-        resp = await client.get(range_url, headers=headers)
-        if resp.status_code != 200:
-            return {"error": f"Could not read: {resp.status_code}"}
-
-        data = resp.json()
-        rows = data.get("values", [])
-        return {"headers": rows[0] if rows else [], "rows": rows[1:] if len(rows) > 1 else []}
-
-
 # --- Forms Sync ---
 
 @router.post("/api/sync")
@@ -598,7 +561,7 @@ async def sync_forms(request: Request, s: str | None = None):
     require_admin(request)
     access_token = get_admin_token(request)
     if not access_token:
-        raise HTTPException(401, "No access token — please log out and log back in")
+        raise HTTPException(401, "No access token. Please log out and log back in")
 
     # Each session names the Form it collects from, so syncing while the
     # Medallion session is selected cannot pull the demo Form's responses.
@@ -612,7 +575,7 @@ async def sync_forms(request: Request, s: str | None = None):
             raise HTTPException(
                 503,
                 "No ceremony config is loaded, so no session has a Form. "
-                "Press Reload Config, which reports what is wrong with it.",
+                "The app's log on Render says why. Fix ceremony.yaml and redeploy.",
             )
         raise HTTPException(404, "That session is not in the loaded config. Reload the page.")
     options = get_session_options(s) if s else {}

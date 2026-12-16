@@ -41,7 +41,7 @@ async function init() {
         for (const session of event.sessions) {
             const opt = document.createElement('option');
             opt.value = session.id;
-            opt.textContent = event.name + ' — ' + session.label;
+            opt.textContent = event.name + ' · ' + session.label;
             sessionSelect.appendChild(opt);
         }
     }
@@ -98,7 +98,7 @@ function render() {
     currentName.textContent = currentStudent.typed_name;
     // The order it is spoken in: major, then college
     const parts = [currentStudent.major, currentStudent.college].filter(Boolean);
-    currentMeta.textContent = parts.join(' — ');
+    currentMeta.textContent = parts.join(' · ');
 
     upcomingList.replaceChildren();
     for (const s of queue.slice(1, 4)) {
@@ -108,7 +108,7 @@ function render() {
         nameSpan.textContent = s.typed_name;
         const metaSpan = document.createElement('span');
         metaSpan.className = 'reader-upcoming-meta';
-        metaSpan.textContent = [s.major, s.college].filter(Boolean).join(' — ');
+        metaSpan.textContent = [s.major, s.college].filter(Boolean).join(' · ');
         li.appendChild(nameSpan);
         li.appendChild(metaSpan);
         upcomingList.appendChild(li);
@@ -523,7 +523,7 @@ async function announceCard(code) {
         scanPosition.textContent = data.already_played
             ? `Already announced, position ${data.position}` : `Now announcing, ${data.position}`;
         scanName.textContent = data.typed_name;
-        scanMeta.textContent = [data.major, data.college].filter(Boolean).join(' — ');
+        scanMeta.textContent = [data.major, data.college].filter(Boolean).join(' · ');
 
         if (!data.already_played) {
             announced.unshift(data);

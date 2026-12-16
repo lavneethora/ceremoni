@@ -45,7 +45,7 @@ async function init() {
             sessionOptions[session.id] = session;
             const opt = document.createElement('option');
             opt.value = session.id;
-            opt.textContent = event.name + ' — ' + session.label;
+            opt.textContent = event.name + ' · ' + session.label;
             sessionSelect.appendChild(opt);
         }
     }
@@ -337,7 +337,7 @@ playNextBtn.addEventListener('click', async () => {
     // Joined from whatever is present, the way the Reader does it, so a
     // student with no college does not read as a leading separator.
     const nowPlayingParts = [data.major, data.college];
-    nowPlayingMeta.textContent = nowPlayingParts.filter(Boolean).join(' — ');
+    nowPlayingMeta.textContent = nowPlayingParts.filter(Boolean).join(' · ');
 
     // Highlight active row
     document.querySelectorAll('.student-row').forEach(row => row.classList.remove('active'));

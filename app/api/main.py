@@ -2,6 +2,7 @@ import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
@@ -33,7 +34,7 @@ app = FastAPI(title="Ceremoni", version="0.1.0", lifespan=lifespan)
 _session_secret = settings.session_secret or settings.ms_client_secret
 if not _session_secret:
     raise RuntimeError(
-        "SESSION_SECRET (or MS_CLIENT_SECRET) must be set — refusing to start "
+        "SESSION_SECRET (or MS_CLIENT_SECRET) must be set: refusing to start "
         "with a forgeable session key. Generate one: python -c 'import secrets; print(secrets.token_hex(32))'"
     )
 @app.middleware("http")
@@ -89,11 +90,7 @@ async def end_sessions_for_changed_accounts(request: Request, call_next):
 
 @app.middleware("http")
 async def keep_private_paths_out_of_search(request: Request, call_next):
-    """Ask search engines to skip the app's own pages.
-
-    The website at / is meant to be found. Everything below is the dashboard,
-    the sign-in and the audio, none of which belongs in a search result.
-    """
+    """Ask search engines to skip the dashboard, the sign-in and the audio."""
     response = await call_next(request)
     if request.url.path.startswith(("/admin", "/audio", "/api", "/auth")):
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
@@ -185,7 +182,6 @@ async def health():
 async def login_page(request: Request):
     # If already logged in, go to dashboard
     if request.session.get("user"):
-        from fastapi.responses import RedirectResponse
         return RedirectResponse("/admin/dashboard")
     # failed=1 comes back from a rejected local sign-in, which redirects
     # rather than rendering, so a refresh cannot repost the password.
@@ -193,7 +189,7 @@ async def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"failed": failed})
 
 
-# Added last, after every route above, so the website cannot shadow one.
-from app.site_mount import DEFAULT_SITE_DIR, serve_site_or_login  # noqa: E402
-
-serve_site_or_login(app, settings.site_dir or DEFAULT_SITE_DIR)
+@app.get("/", include_in_schema=False)
+async def root():
+    """The website lives at ceremoni.tech; this app's front door is the sign-in."""
+    return RedirectResponse("/admin")

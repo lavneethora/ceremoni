@@ -31,7 +31,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.config import settings
-from app.models import CeremonySession, Recording, SessionEntry, Student
+from app.models import CeremonySession, SessionEntry, Student
 from app.services import announcements, tts_generator
 from app.services.phonetic_converter import (
     AZURE_EN_US_IPA,

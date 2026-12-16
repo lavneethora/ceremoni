@@ -1,6 +1,5 @@
 """Card codes, the card sheet, and scanning a card at the stage."""
 
-import pytest
 
 from app.db import async_session
 from app.models import SessionEntry, Student

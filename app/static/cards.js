@@ -54,7 +54,7 @@ async function init() {
             if (!session.roster) continue;
             const opt = document.createElement('option');
             opt.value = session.id;
-            opt.textContent = event.name + ' — ' + session.label;
+            opt.textContent = event.name + ' · ' + session.label;
             sessionSelect.appendChild(opt);
         }
     }

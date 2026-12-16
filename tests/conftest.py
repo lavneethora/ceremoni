@@ -18,28 +18,11 @@ sys.path.insert(0, os.path.join(ROOT, "tests"))
 
 _TMP = tempfile.mkdtemp(prefix="ceremoni_tests_")
 
-# A stand-in for the public website, so the tests do not depend on the real
-# one. It has pages that share a name with the app's own routes, which is the
-# case the mount has to get right: the app must win for /admin and /health.
-_SITE = os.path.join(_TMP, "site")
-for _path, _text in {
-    "index.html": "SITE HOME",
-    "demo/index.html": "SITE DEMO",
-    "admin/index.html": "SITE ADMIN MUST NOT BE SERVED",
-    "health/index.html": "SITE HEALTH MUST NOT BE SERVED",
-    "robots.txt": "User-agent: *",
-}.items():
-    _full = os.path.join(_SITE, _path)
-    os.makedirs(os.path.dirname(_full), exist_ok=True)
-    with open(_full, "w", encoding="utf-8") as _f:
-        _f.write(_text)
-
 os.environ.update(
     {
         "DATABASE_URL": f"sqlite+aiosqlite:///{_TMP}/test.db",
         "STORAGE_PATH": f"{_TMP}/storage",
         "SESSION_SECRET": "test-session-secret",
-        "SITE_DIR": _SITE,
         "SESSION_COOKIE_SECURE": "false",
         # Blank, not unset: an unset variable would let .env fill it in.
         "SUPABASE_URL": "",

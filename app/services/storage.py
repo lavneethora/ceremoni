@@ -80,7 +80,7 @@ class SupabaseStorage:
             if resp.status_code not in (200, 201):
                 raise Exception(f"Supabase upload failed: {resp.status_code} {resp.text[:200]}")
 
-        # Return the storage key (not full URL) — we'll resolve to URL on read
+        # Return the storage key (not full URL), resolved to a URL on read
         return f"supabase://{key}"
 
     async def load(self, student_id: str, filename: str) -> bytes:

@@ -44,13 +44,10 @@ class Settings(BaseSettings):
     # session on its next request and this is just an upper bound.
     session_max_age_seconds: int = 12 * 60 * 60
 
-    # Supabase (optional — uses local storage if not set)
+    # Supabase (optional: uses local storage if not set)
     supabase_url: str = ""
     supabase_service_key: str = ""
     supabase_bucket: str = "ceremoni-audio"
-
-    # Where the public website's pages are. Empty means the `site` folder.
-    site_dir: str = ""
 
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
